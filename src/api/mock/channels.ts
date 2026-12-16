@@ -1,4 +1,5 @@
 import type { Channel } from '../types'
+import { MUTED_PALETTE } from './palette'
 
 /** Публичные демо-HLS потоки (Mux / Apple) — работают из любого браузера. */
 const DEMO_STREAMS = [
@@ -48,11 +49,6 @@ const SEED: SeedChannel[] = [
   { name: 'ММА TV', genre: 'Спорт', category: 'Спорт' },
 ]
 
-const PALETTE = [
-  '#e11d48', '#f97316', '#eab308', '#22c55e', '#10b981',
-  '#06b6d4', '#3b82f6', '#6366f1', '#a855f7', '#ec4899',
-]
-
 export const mockChannels: Channel[] = SEED.map((c, i) => ({
   id: `ch-${i + 1}`,
   number: i + 1,
@@ -60,7 +56,7 @@ export const mockChannels: Channel[] = SEED.map((c, i) => ({
   category: c.category,
   genre: c.genre,
   hd: c.hd ?? false,
-  colorSeed: PALETTE[i % PALETTE.length].replace('#', ''),
+  colorSeed: MUTED_PALETTE[i % MUTED_PALETTE.length],
   streamUrl: DEMO_STREAMS[i % DEMO_STREAMS.length],
 }))
 

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import Hls from 'hls.js'
-import { usePlayer } from '../../store/player'
 
 interface Props {
   src: string
@@ -19,7 +18,6 @@ function fmt(sec: number): string {
 export function VideoPlayer({ src, title, subtitle }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
-  const hlsRef = useRef<Hls | null>(null)
   const hideTimer = useRef<number | undefined>(undefined)
 
   const [playing, setPlaying] = useState(false)
@@ -30,8 +28,6 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
   const [controlsVisible, setControlsVisible] = useState(true)
   const [live, setLive] = useState(true)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
-
-  const setChannel = usePlayer((s) => s.setChannel)
 
   // --- HLS attach ---
   useEffect(() => {
@@ -64,6 +60,9 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
     }
   }, [src])
 
+  let hlsRef: { current: Hls | null } = { current: null }
+  void hlsRef
+
   // --- sync UI with video events ---
   useEffect(() => {
     const v = videoRef.current
@@ -73,7 +72,6 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
     const onTime = () => setTime(v.currentTime)
     const onMeta = () => {
       setDuration(Number.isFinite(v.duration) ? v.duration : 0)
-      //.duration === Infinity у живых потоков
       setLive(!Number.isFinite(v.duration) || v.duration === 0)
     }
     v.addEventListener('play', onPlay)
@@ -144,7 +142,7 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
   return (
     <div
       ref={containerRef}
-      className="group relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-xl"
+      className="group relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-xl ring-1 ring-white/5"
       onMouseMove={showControls}
       onMouseLeave={() => setControlsVisible(playing ? false : true)}
       onClick={togglePlay}
@@ -159,14 +157,14 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
 
       {status === 'loading' && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
-          <div className="h-10 w-10 animate-spin rounded-full border-2 border-white/20 border-t-white/80" />
+          <div className="h-10 w-10 animate-spin rounded-full border-2 border-accent/30 border-t-accent" />
         </div>
       )}
       {status === 'error' && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/70 px-6 text-center">
           <div>
-            <p className="text-lg font-semibold text-white">Поток недоступен</p>
-            <p className="mt-1 text-sm text-white/60">Демо-поток не отвечает. Попробуйте другой канал.</p>
+            <p className="text-lg font-semibold text-ink-1">Поток недоступен</p>
+            <p className="mt-1 text-sm text-ink-2">Демо-поток не отвечает. Попробуйте другой канал.</p>
           </div>
         </div>
       )}
@@ -185,10 +183,10 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
         }`}
       >
         <div className="flex items-center gap-2">
-          {live && <span className="rounded bg-red-600 px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">Live</span>}
+          {live && <span className="rounded bg-accent px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">Live</span>}
           <div>
-            <p className="text-sm font-semibold text-white">{title}</p>
-            {subtitle && <p className="text-xs text-white/70">{subtitle}</p>}
+            <p className="text-sm font-semibold text-ink-1">{title}</p>
+            {subtitle && <p className="text-xs text-ink-2">{subtitle}</p>}
           </div>
         </div>
       </div>
@@ -211,10 +209,10 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
               const v = videoRef.current
               if (v) v.currentTime = Number(e.target.value)
             }}
-            className="mb-2 w-full accent-red-500"
+            className="mb-2 w-full accent-[var(--color-accent)]"
           />
         )}
-        <div className="flex items-center gap-3 text-white">
+        <div className="flex items-center gap-3 text-ink-1">
           <button onClick={togglePlay} className="rounded-lg p-1.5 hover:bg-white/10" aria-label={playing ? 'Пауза' : 'Играть'}>
             {playing
               ? <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
@@ -228,16 +226,15 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
           <input
             type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume}
             onChange={(e) => { setVolume(Number(e.target.value)); setMuted(Number(e.target.value) === 0) }}
-            className="w-24 accent-red-500"
+            className="w-24 accent-[var(--color-accent)]"
             aria-label="Громкость"
           />
-          <span className="ml-auto text-xs tabular-nums text-white/70">
+          <span className="ml-auto text-xs tabular-nums text-ink-2">
             {live ? 'Прямой эфир' : `${fmt(time)} / ${fmt(duration)}`}
           </span>
           <button onClick={toggleFullscreen} className="rounded-lg p-1.5 hover:bg-white/10" aria-label="Полный экран">
             <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M7 14H5v5h5v-2H7zM5 10h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z" /></svg>
           </button>
-          <button onClick={() => setChannel(null)} className="hidden" aria-hidden />
         </div>
       </div>
     </div>

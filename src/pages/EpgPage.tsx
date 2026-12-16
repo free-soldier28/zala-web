@@ -12,12 +12,14 @@ function fmtTime(ts: number) {
 }
 
 export function EpgPage() {
-  const { channels, ensureEpg } = useChannels()
+  const { channels, ensureEpg, load } = useChannels()
   const setChannel = usePlayer((s) => s.setChannel)
   const [dayOffset, setDayOffset] = useState(0)
   const [nowTs, setNowTs] = useState(Date.now())
   const scrollRef = useRef<HTMLDivElement>(null)
   const nowLineRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => { void load() }, [load])
 
   useEffect(() => {
     const t = window.setInterval(() => setNowTs(Date.now()), 60_000)
@@ -71,7 +73,7 @@ export function EpgPage() {
               key={i}
               onClick={() => setDayOffset(i)}
               className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                dayOffset === i ? 'bg-red-600 text-white shadow-lg shadow-red-600/25' : 'bg-white/5 text-white/60 hover:bg-white/10 hover:text-white'
+                dayOffset === i ? 'bg-accent text-white shadow-md shadow-black/20' : 'bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink-1'
               }`}
             >
               {label}
@@ -80,27 +82,27 @@ export function EpgPage() {
         })}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+      <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-surface-3 bg-surface-1">
         <div ref={scrollRef} className="h-full overflow-auto">
           <div style={{ width: 220 + 24 * HOUR_PX + 40 }}>
             {/* шапка с часами */}
-            <div className="sticky top-0 z-20 flex border-b border-white/10 bg-[#0b0e14]/95 backdrop-blur">
-              <div className="sticky left-0 z-10 w-[220px] shrink-0 bg-[#0b0e14]/95" />
+            <div className="sticky top-0 z-20 flex border-b border-surface-3 bg-surface/95 backdrop-blur">
+              <div className="sticky left-0 z-10 w-[220px] shrink-0 bg-surface/95" />
               {hours.map((h) => (
-                <div key={h} style={{ width: HOUR_PX }} className="shrink-0 px-2 py-2.5 text-xs font-medium text-white/40">
+                <div key={h} style={{ width: HOUR_PX }} className="shrink-0 px-2 py-2.5 text-xs font-medium text-ink-3">
                   {String(h).padStart(2, '0')}:00
                 </div>
               ))}
             </div>
 
             {rows.map(({ channel, programmes }) => (
-              <div key={channel.id} className="flex border-b border-white/5 last:border-0">
+              <div key={channel.id} className="flex border-b border-surface-2 last:border-0">
                 {/* колонка канала */}
-                <div className="sticky left-0 z-10 flex w-[220px] shrink-0 items-center gap-3 border-r border-white/10 bg-[#0b0e14]/95 px-3 py-2 backdrop-blur">
+                <div className="sticky left-0 z-10 flex w-[220px] shrink-0 items-center gap-3 border-r border-surface-3 bg-surface/95 px-3 py-2 backdrop-blur">
                   <ChannelLogo channel={channel} size="sm" />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-white">{channel.name}</p>
-                    <p className="text-[11px] text-white/40">{channel.genre}</p>
+                    <p className="truncate text-sm font-medium text-ink-1">{channel.name}</p>
+                    <p className="text-[11px] text-ink-3">{channel.genre}</p>
                   </div>
                 </div>
 
@@ -119,8 +121,8 @@ export function EpgPage() {
                         style={{ left: Math.max(0, left), width: widthOf }}
                         className={`absolute top-1.5 bottom-1.5 truncate rounded-lg px-2.5 py-1 text-left text-xs transition ${
                           isNow
-                            ? 'bg-red-600/90 text-white shadow-lg shadow-red-600/30'
-                            : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.12] hover:text-white'
+                            ? 'bg-accent text-white shadow-md shadow-black/25'
+                            : 'bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink-1'
                         }`}
                         title={`${fmtTime(p.start)}–${fmtTime(p.stop)} ${p.title}`}
                       >
@@ -137,7 +139,7 @@ export function EpgPage() {
             {isToday && (
               <div
                 ref={nowLineRef}
-                className="pointer-events-none absolute inset-y-0 z-30 w-0.5 bg-red-500"
+                className="pointer-events-none absolute inset-y-0 z-30 w-0.5 bg-accent-hover"
                 style={{ left: 220 + ((nowTs - dayStart) / 3_600_000) * HOUR_PX }}
               />
             )}

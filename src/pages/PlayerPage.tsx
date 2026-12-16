@@ -38,18 +38,18 @@ export function PlayerPage() {
   const restOfDay = day?.programmes.filter((p) => p.stop > nowTs).slice(1, 8) ?? []
 
   if (!channel) {
-    return <div className="grid h-full place-items-center text-white/50">Загрузка каналов…</div>
+    return <div className="grid h-full place-items-center text-ink-3">Загрузка каналов…</div>
   }
 
   return (
     <div className="grid h-full min-h-0 gap-6 lg:grid-cols-[340px_1fr]">
       <aside className="order-2 hidden min-h-0 lg:order-1 lg:block">
-        <div className="h-full rounded-2xl border border-white/10 bg-white/[0.03] p-4 backdrop-blur">
+        <div className="h-full rounded-2xl border border-surface-3 bg-surface-1 p-4">
           <ChannelPanel />
         </div>
       </aside>
 
-      <main className="order-1 min-w-0 space-y-6 lg:order-2">
+      <main className="order-1 min-h-0 min-w-0 space-y-6 overflow-y-auto pr-1 lg:order-2">
         <VideoPlayer
           src={channel.streamUrl}
           title={channel.name}
@@ -58,36 +58,36 @@ export function PlayerPage() {
 
         {/* Сейчас / Далее */}
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-2xl border border-red-500/30 bg-red-500/[0.07] p-4">
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-red-400">Сейчас</p>
-            <p className="font-semibold text-white">{now?.title ?? '—'}</p>
-            {now && <p className="mt-0.5 text-sm text-white/50">{fmtTime(now.start)} – {fmtTime(now.stop)}</p>}
+          <div className="rounded-2xl border border-accent/40 bg-accent/[0.08] p-4">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-accent-hover">Сейчас</p>
+            <p className="font-semibold text-ink-1">{now?.title ?? '—'}</p>
+            {now && <p className="mt-0.5 text-sm text-ink-2">{fmtTime(now.start)} – {fmtTime(now.stop)}</p>}
           </div>
-          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/40">Далее</p>
-            <p className="font-semibold text-white">{next?.title ?? '—'}</p>
-            {next && <p className="mt-0.5 text-sm text-white/50">{fmtTime(next.start)} – {fmtTime(next.stop)}</p>}
+          <div className="rounded-2xl border border-surface-3 bg-surface-1 p-4">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-ink-3">Далее</p>
+            <p className="font-semibold text-ink-1">{next?.title ?? '—'}</p>
+            {next && <p className="mt-0.5 text-sm text-ink-2">{fmtTime(next.start)} – {fmtTime(next.stop)}</p>}
           </div>
         </div>
 
         {/* Программа дня */}
         <section>
-          <h2 className="mb-3 flex items-center gap-3 text-sm font-semibold uppercase tracking-wider text-white/40">
+          <h2 className="mb-3 flex items-center gap-3 text-sm font-semibold uppercase tracking-wider text-ink-3">
             Программа канала
-            <span className="flex items-center gap-2 normal-case tracking-normal text-white/70">
+            <span className="flex items-center gap-2 normal-case tracking-normal text-ink-2">
               <ChannelLogo channel={channel} size="sm" />
-              <span className="font-medium text-white">{channel.name}</span>
+              <span className="font-medium text-ink-1">{channel.name}</span>
             </span>
           </h2>
-          <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+          <div className="overflow-hidden rounded-2xl border border-surface-3 bg-surface-1">
             {restOfDay.map((p) => (
               <div
                 key={p.id}
-                className="flex items-baseline gap-4 border-b border-white/5 px-4 py-2.5 last:border-0 hover:bg-white/5"
+                className="flex items-baseline gap-4 border-b border-surface-2 px-4 py-2.5 last:border-0 hover:bg-surface-2"
               >
-                <span className="w-12 shrink-0 text-sm tabular-nums text-white/40">{fmtTime(p.start)}</span>
-                <span className="truncate text-sm text-white/90">{p.title}</span>
-                {p.ageRating ? <span className="ml-auto shrink-0 text-xs text-white/30">{p.ageRating}+</span> : <span className="ml-auto" />}
+                <span className="w-12 shrink-0 text-sm tabular-nums text-ink-3">{fmtTime(p.start)}</span>
+                <span className="truncate text-sm text-ink-1">{p.title}</span>
+                {p.ageRating ? <span className="ml-auto shrink-0 text-xs text-ink-3">{p.ageRating}+</span> : <span className="ml-auto" />}
               </div>
             ))}
           </div>

@@ -32,7 +32,7 @@ export function ChannelPanel() {
         value={channelsState.search}
         onChange={(e) => channelsState.setSearch(e.target.value)}
         placeholder="Поиск каналов…"
-        className="mb-3 w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder-white/40 outline-none transition focus:border-red-500/50 focus:bg-white/10"
+        className="mb-3 w-full rounded-xl border border-surface-3 bg-surface-1 px-4 py-2.5 text-sm text-ink-1 placeholder-ink-3 outline-none transition focus:border-accent/60 focus:bg-surface-2"
       />
 
       <div className="mb-3 flex flex-wrap gap-1.5">
@@ -42,8 +42,8 @@ export function ChannelPanel() {
             onClick={() => channelsState.setActiveCategory(cat)}
             className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
               channelsState.activeCategory === cat
-                ? 'bg-red-600 text-white shadow-lg shadow-red-600/25'
-                : 'bg-white/5 text-white/60 hover:bg-white/10 hover:text-white'
+                ? 'bg-accent text-white shadow-md shadow-black/20'
+                : 'bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink-1'
             }`}
           >
             {cat}
@@ -63,7 +63,7 @@ export function ChannelPanel() {
           )
         })}
         {!visible.length && (
-          <p className="py-10 text-center text-sm text-white/40">Ничего не найдено</p>
+          <p className="py-10 text-center text-sm text-ink-3">Ничего не найдено</p>
         )}
       </div>
     </div>
