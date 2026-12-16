@@ -6,9 +6,11 @@ import { usePlayer } from '../../store/player'
 interface Props {
   channel: Channel
   now?: Programme
+  /** точка «идёт сейчас» — только у активного канала */
+  showLiveDot?: boolean
 }
 
-export function ChannelCard({ channel, now }: Props) {
+export function ChannelCard({ channel, now, showLiveDot = false }: Props) {
   const currentId = usePlayer((s) => s.currentChannelId)
   const setChannel = usePlayer((s) => s.setChannel)
   const fav = useFavorites()
@@ -29,7 +31,7 @@ export function ChannelCard({ channel, now }: Props) {
       <span className="min-w-0 flex-1">
         <span className={`block truncate text-[13px] ${active ? 'font-semibold text-white' : 'text-ink-1'}`}>{channel.name}</span>
         <span className="flex items-center gap-1.5 truncate text-xs text-ink-3">
-          {now && (
+          {now && showLiveDot && (
             <span className="h-[5px] w-[5px] shrink-0 rounded-full bg-live" aria-label="идёт сейчас" />
           )}
           {now ? `${fmtTime(now.start)} ${now.title}` : '—'}

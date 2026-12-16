@@ -58,7 +58,7 @@ export function ChannelPanel() {
           const now = epg?.programmes.find((p) => p.start <= nowTs && p.stop > nowTs)
           return (
             <div key={ch.id} data-channel={ch.id}>
-              <ChannelCard channel={ch} now={now} />
+              <ChannelCard channel={ch} now={now} showLiveDot={ch.id === currentChannelId} />
             </div>
           )
         })}
