@@ -25,13 +25,12 @@ export function MainLayout({ route, navigate, children }: { route: Route; naviga
   return (
     <div className="flex h-screen min-h-0 flex-col bg-surface text-ink-1">
       <header className="flex items-center gap-4 border-b border-surface-3 px-4 py-3 sm:px-6">
-        <button onClick={() => navigate('player')} className="flex items-center gap-3">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-b from-surface-2 to-surface-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_2px_8px_rgba(0,0,0,0.4)]">
+        <button onClick={() => navigate('player')} className="flex items-center">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-b from-surface-2 to-surface-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_2px_8px_rgba(0,0,0,0.4)]">
             <span className="text-lg font-black leading-none text-ink-1">Z</span>
           </span>
-          <span className="flex items-baseline text-xl leading-none tracking-tight">
-            <span className="font-black text-ink-1">Z</span>
-            <span className="font-medium text-ink-1">ala</span>
+          <span className="-ml-[11px] flex items-baseline text-[22px] leading-none tracking-[-0.01em] font-medium text-ink-2">
+            ala
           </span>
         </button>
 
