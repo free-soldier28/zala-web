@@ -29,9 +29,7 @@ export function MainLayout({ route, navigate, children }: { route: Route; naviga
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-b from-surface-2 to-surface-1 text-sm font-black text-ink-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_2px_8px_rgba(0,0,0,0.4)]">
             Z
           </span>
-          <span className="text-lg font-bold tracking-tight">
-            ZALA<span className="ml-1.5 text-[10px] font-semibold uppercase tracking-[0.05em] text-ink-3">web</span>
-          </span>
+          <span className="text-lg font-bold tracking-tight">ZALA</span>
         </button>
 
         <nav className="ml-4 flex gap-1 rounded-xl bg-surface-1 p-1">
