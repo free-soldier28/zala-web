@@ -88,8 +88,8 @@ export function EpgPage() {
         <div ref={scrollRef} className="h-full overflow-auto">
           <div style={{ width: 220 + 24 * HOUR_PX + 40 }}>
             {/* шапка с часами */}
-            <div className="sticky top-0 z-20 flex border-b border-surface-2 bg-surface">
-              <div className="sticky left-0 z-10 w-[220px] shrink-0 bg-surface" />
+            <div className="sticky top-0 z-20 flex border-b border-surface-2 bg-surface-1">
+              <div className="sticky left-0 z-10 w-[220px] shrink-0 bg-surface-1 shadow-[2px_0_8px_rgba(0,0,0,0.35)]" />
               {hours.map((h) => (
                 <div key={h} style={{ width: HOUR_PX }} className="shrink-0 px-2 py-2.5 text-[11px] tabular-nums text-ink-3">
                   {String(h).padStart(2, '0')}:00
@@ -100,7 +100,7 @@ export function EpgPage() {
             {rows.map(({ channel, programmes }) => (
               <div key={channel.id} className="flex border-b border-surface-2 last:border-0">
                 {/* колонка канала */}
-                <div className="sticky left-0 z-10 flex w-[220px] shrink-0 items-center gap-3 border-r border-surface-2 bg-surface px-3 py-2">
+                <div className="sticky left-0 z-10 flex w-[220px] shrink-0 items-center gap-3 border-r border-surface-2 bg-surface-1 px-3 py-2 shadow-[2px_0_8px_rgba(0,0,0,0.35)]">
                   <ChannelLogo channel={channel} size="sm" />
                   <div className="min-w-0">
                     <p className="truncate text-sm text-ink-1">{channel.name}</p>
