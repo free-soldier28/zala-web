@@ -118,7 +118,7 @@ export function EpgPage() {
                       <button
                         key={p.id}
                         onClick={() => setChannel(channel.id)}
-                        style={{ left: Math.max(0, left), width: widthOf }}
+                        style={{ left: Math.max(0, left) + 1, width: widthOf - 2 }}
                         className={`absolute top-1.5 bottom-1.5 truncate rounded-lg px-2.5 py-1 text-left text-xs transition ${
                           isNow
                             ? 'bg-accent text-white shadow-md shadow-black/25'
