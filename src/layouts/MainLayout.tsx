@@ -29,7 +29,7 @@ export function MainLayout({ route, navigate, children }: { route: Route; naviga
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-b from-surface-2 to-surface-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_2px_8px_rgba(0,0,0,0.4)]">
             <span className="text-lg font-black leading-none text-ink-1">Z</span>
           </span>
-          <span className="-ml-[11px] flex items-baseline text-[22px] leading-none tracking-[-0.01em] font-medium text-ink-2">
+          <span className="-ml-[7px] flex items-baseline text-[22px] leading-none tracking-[-0.01em] font-medium text-ink-1">
             ala
           </span>
         </button>
