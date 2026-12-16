@@ -1,0 +1,149 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useChannels } from '../store/channels'
+import { usePlayer } from '../store/player'
+import { ChannelLogo } from '../components/channels/ChannelLogo'
+import type { Programme } from '../api'
+
+const HOUR_PX = 160 // ширина одного часа в px
+const DAYS = 7
+
+function fmtTime(ts: number) {
+  return new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+}
+
+export function EpgPage() {
+  const { channels, ensureEpg } = useChannels()
+  const setChannel = usePlayer((s) => s.setChannel)
+  const [dayOffset, setDayOffset] = useState(0)
+  const [nowTs, setNowTs] = useState(Date.now())
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const nowLineRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const t = window.setInterval(() => setNowTs(Date.now()), 60_000)
+    return () => window.clearInterval(t)
+  }, [])
+
+  const baseDate = useMemo(() => {
+    const d = new Date()
+    d.setHours(0, 0, 0, 0)
+    return d
+  }, [])
+
+  const date = useMemo(() => {
+    const d = new Date(baseDate)
+    d.setDate(d.getDate() + dayOffset)
+    return d
+  }, [baseDate, dayOffset])
+
+  const dayStart = date.getTime()
+  const isToday = dayOffset === 0
+
+  // программная сетка: по каналам на выбранный день
+  const rows = useMemo(
+    () =>
+      channels.map((ch) => ({
+        channel: ch,
+        programmes: ensureEpg(ch, date)?.programmes ?? [],
+      })),
+    [channels, date, ensureEpg, nowTs],
+  )
+
+  // автоскролл к «сейчас»
+  useEffect(() => {
+    if (!isToday || !nowLineRef.current || !scrollRef.current) return
+    const left = nowLineRef.current.offsetLeft
+    scrollRef.current.scrollTo({ left: Math.max(0, left - 200) })
+  }, [isToday, dayOffset, rows.length])
+
+  const hours = Array.from({ length: 24 }, (_, i) => i)
+
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-4">
+      {/* выбор дня */}
+      <div className="flex flex-wrap gap-1.5">
+        {Array.from({ length: DAYS }, (_, i) => {
+          const d = new Date(baseDate)
+          d.setDate(d.getDate() + i)
+          const label = i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })
+          return (
+            <button
+              key={i}
+              onClick={() => setDayOffset(i)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                dayOffset === i ? 'bg-red-600 text-white shadow-lg shadow-red-600/25' : 'bg-white/5 text-white/60 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              {label}
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+        <div ref={scrollRef} className="h-full overflow-auto">
+          <div style={{ width: 220 + 24 * HOUR_PX + 40 }}>
+            {/* шапка с часами */}
+            <div className="sticky top-0 z-20 flex border-b border-white/10 bg-[#0b0e14]/95 backdrop-blur">
+              <div className="sticky left-0 z-10 w-[220px] shrink-0 bg-[#0b0e14]/95" />
+              {hours.map((h) => (
+                <div key={h} style={{ width: HOUR_PX }} className="shrink-0 px-2 py-2.5 text-xs font-medium text-white/40">
+                  {String(h).padStart(2, '0')}:00
+                </div>
+              ))}
+            </div>
+
+            {rows.map(({ channel, programmes }) => (
+              <div key={channel.id} className="flex border-b border-white/5 last:border-0">
+                {/* колонка канала */}
+                <div className="sticky left-0 z-10 flex w-[220px] shrink-0 items-center gap-3 border-r border-white/10 bg-[#0b0e14]/95 px-3 py-2 backdrop-blur">
+                  <ChannelLogo channel={channel} size="sm" />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-white">{channel.name}</p>
+                    <p className="text-[11px] text-white/40">{channel.genre}</p>
+                  </div>
+                </div>
+
+                {/* лента передач */}
+                <div className="relative flex h-14 shrink-0" style={{ width: 24 * HOUR_PX }}>
+                  {programmes.map((p: Programme) => {
+                    const left = ((p.start - dayStart) / 3_600_000) * HOUR_PX
+                    const width = ((p.stop - p.start) / 3_600_000) * HOUR_PX
+                    if (p.stop <= dayStart) return null
+                    const isNow = p.start <= nowTs && p.stop > nowTs
+                    const widthOf = Math.max(width, 40)
+                    return (
+                      <button
+                        key={p.id}
+                        onClick={() => setChannel(channel.id)}
+                        style={{ left: Math.max(0, left), width: widthOf }}
+                        className={`absolute top-1.5 bottom-1.5 truncate rounded-lg px-2.5 py-1 text-left text-xs transition ${
+                          isNow
+                            ? 'bg-red-600/90 text-white shadow-lg shadow-red-600/30'
+                            : 'bg-white/[0.06] text-white/75 hover:bg-white/[0.12] hover:text-white'
+                        }`}
+                        title={`${fmtTime(p.start)}–${fmtTime(p.stop)} ${p.title}`}
+                      >
+                        <span className="mr-1.5 tabular-nums opacity-60">{fmtTime(p.start)}</span>
+                        {p.title}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+
+            {/* индикатор «сейчас» */}
+            {isToday && (
+              <div
+                ref={nowLineRef}
+                className="pointer-events-none absolute inset-y-0 z-30 w-0.5 bg-red-500"
+                style={{ left: 220 + ((nowTs - dayStart) / 3_600_000) * HOUR_PX }}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

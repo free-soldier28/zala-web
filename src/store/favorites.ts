@@ -1,0 +1,29 @@
+import { create } from 'zustand'
+
+const LS_KEY = 'zala-web.favorites'
+
+function load(): string[] {
+  try {
+    const raw = localStorage.getItem(LS_KEY)
+    return raw ? (JSON.parse(raw) as string[]) : []
+  } catch {
+    return []
+  }
+}
+
+interface FavoritesState {
+  ids: string[]
+  toggle(id: string): void
+  has(id: string): boolean
+}
+
+export const useFavorites = create<FavoritesState>((set, get) => ({
+  ids: load(),
+  toggle(id) {
+    const cur = get().ids
+    const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]
+    set({ ids: next })
+    try { localStorage.setItem(LS_KEY, JSON.stringify(next)) } catch { /* приватный режим */ }
+  },
+  has(id) { return get().ids.includes(id) },
+}))

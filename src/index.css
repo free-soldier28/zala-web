@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: #0b0e14;
+}
+
+/* Светлая тема: перекрашиваем корневые поверхности */
+html:not(.dark) body {
+  background: #f4f5f7;
+}
+html:not(.dark) .bg-\[\#0b0e14\] {
+  background: #ffffff !important;
+}
+html:not(.dark) .text-white {
+  color: #17181c !important;
+}
+html:not(.dark) .text-white\/50,
+html:not(.dark) .text-white\/40 {
+  color: rgba(23, 24, 28, 0.55) !important;
+}
+html:not(.dark) .text-white\/70,
+html:not(.dark) .text-white\/60 {
+  color: rgba(23, 24, 28, 0.7) !important;
+}
+html:not(.dark) .bg-white\/5,
+html:not(.dark) .bg-white\/\[0\.03\],
+html:not(.dark) .bg-white\/\[0\.06\] {
+  background: rgba(0, 0, 0, 0.05) !important;
+}
+html:not(.dark) .border-white\/10,
+html:not(.dark) .border-white\/5 {
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+
+/* Скроллбары в тон теме */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+}
+html:not(.dark) ::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
