@@ -72,8 +72,10 @@ export function EpgPage() {
             <button
               key={i}
               onClick={() => setDayOffset(i)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                dayOffset === i ? 'bg-accent text-white shadow-md shadow-black/20' : 'bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink-1'
+              className={`rounded-full border px-3.5 py-1.5 text-xs transition ${
+                dayOffset === i
+                  ? 'border-surface-3 bg-surface-2 font-semibold text-ink-1'
+                  : 'border-surface-3/60 bg-surface-1 text-ink-2 hover:bg-surface-2 hover:text-ink-1'
               }`}
             >
               {label}
@@ -82,14 +84,14 @@ export function EpgPage() {
         })}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-surface-3 bg-surface-1">
+      <div className="min-h-0 flex-1 overflow-hidden rounded-xl bg-surface-1 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]">
         <div ref={scrollRef} className="h-full overflow-auto">
           <div style={{ width: 220 + 24 * HOUR_PX + 40 }}>
             {/* шапка с часами */}
-            <div className="sticky top-0 z-20 flex border-b border-surface-3 bg-surface/95 backdrop-blur">
-              <div className="sticky left-0 z-10 w-[220px] shrink-0 bg-surface/95" />
+            <div className="sticky top-0 z-20 flex border-b border-surface-2 bg-surface">
+              <div className="sticky left-0 z-10 w-[220px] shrink-0 bg-surface" />
               {hours.map((h) => (
-                <div key={h} style={{ width: HOUR_PX }} className="shrink-0 px-2 py-2.5 text-xs font-medium text-ink-3">
+                <div key={h} style={{ width: HOUR_PX }} className="shrink-0 px-2 py-2.5 text-[11px] tabular-nums text-ink-3">
                   {String(h).padStart(2, '0')}:00
                 </div>
               ))}
@@ -98,10 +100,10 @@ export function EpgPage() {
             {rows.map(({ channel, programmes }) => (
               <div key={channel.id} className="flex border-b border-surface-2 last:border-0">
                 {/* колонка канала */}
-                <div className="sticky left-0 z-10 flex w-[220px] shrink-0 items-center gap-3 border-r border-surface-3 bg-surface/95 px-3 py-2 backdrop-blur">
+                <div className="sticky left-0 z-10 flex w-[220px] shrink-0 items-center gap-3 border-r border-surface-2 bg-surface px-3 py-2">
                   <ChannelLogo channel={channel} size="sm" />
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-ink-1">{channel.name}</p>
+                    <p className="truncate text-sm text-ink-1">{channel.name}</p>
                     <p className="text-[11px] text-ink-3">{channel.genre}</p>
                   </div>
                 </div>
@@ -119,10 +121,10 @@ export function EpgPage() {
                         key={p.id}
                         onClick={() => setChannel(channel.id)}
                         style={{ left: Math.max(0, left) + 1, width: widthOf - 2 }}
-                        className={`absolute top-1.5 bottom-1.5 truncate rounded-lg px-2.5 py-1 text-left text-xs transition ${
+                        className={`absolute top-1.5 bottom-1.5 truncate rounded-lg px-2.5 text-left text-xs transition ${
                           isNow
-                            ? 'bg-accent text-white shadow-md shadow-black/25'
-                            : 'bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink-1'
+                            ? 'bg-surface-2 font-semibold text-ink-1 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]'
+                            : 'bg-surface-2/70 text-ink-2 hover:bg-surface-2 hover:text-ink-1'
                         }`}
                         title={`${fmtTime(p.start)}–${fmtTime(p.stop)} ${p.title}`}
                       >
@@ -135,11 +137,11 @@ export function EpgPage() {
               </div>
             ))}
 
-            {/* индикатор «сейчас» */}
+            {/* индикатор «сейчас» — единственный цветной элемент */}
             {isToday && (
               <div
                 ref={nowLineRef}
-                className="pointer-events-none absolute inset-y-0 z-30 w-0.5 bg-accent-hover"
+                className="pointer-events-none absolute inset-y-0 z-30 w-[1.5px] bg-live shadow-[0_0_8px_rgba(229,96,79,0.5)]"
                 style={{ left: 220 + ((nowTs - dayStart) / 3_600_000) * HOUR_PX }}
               />
             )}

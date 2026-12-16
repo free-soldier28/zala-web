@@ -18,6 +18,7 @@ function fmt(sec: number): string {
 export function VideoPlayer({ src, title, subtitle }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
+  const hlsRef = useRef<Hls | null>(null)
   const hideTimer = useRef<number | undefined>(undefined)
 
   const [playing, setPlaying] = useState(false)
@@ -59,9 +60,6 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
       hlsRef.current = null
     }
   }, [src])
-
-  let hlsRef: { current: Hls | null } = { current: null }
-  void hlsRef
 
   // --- sync UI with video events ---
   useEffect(() => {
@@ -142,7 +140,8 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
   return (
     <div
       ref={containerRef}
-      className="group relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-xl ring-1 ring-white/5"
+      className="group relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-[inset_0_0_0_1px_theme(colors.surface-3)]"
+      style={{ background: 'radial-gradient(130% 100% at 50% -10%, rgba(35,43,53,.9) 0%, transparent 55%), #0c0f13' }}
       onMouseMove={showControls}
       onMouseLeave={() => setControlsVisible(playing ? false : true)}
       onClick={togglePlay}
@@ -157,7 +156,7 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
 
       {status === 'loading' && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
-          <div className="h-10 w-10 animate-spin rounded-full border-2 border-accent/30 border-t-accent" />
+          <div className="h-10 w-10 animate-spin rounded-full border-2 border-surface-3 border-t-ink-2" />
         </div>
       )}
       {status === 'error' && (
@@ -171,7 +170,7 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
       {!playing && status === 'ready' && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
           <div className="grid h-16 w-16 place-items-center rounded-full bg-white/10 backdrop-blur transition group-hover:bg-white/20">
-            <svg viewBox="0 0 24 24" className="ml-1 h-8 w-8 fill-white"><path d="M8 5v14l11-7z" /></svg>
+            <svg viewBox="0 0 24 24" className="ml-1 h-7 w-7 fill-ink-1"><path d="M8 5v14l11-7z" /></svg>
           </div>
         </div>
       )}
@@ -182,8 +181,12 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
           controlsVisible ? 'opacity-100' : 'opacity-0'
         }`}
       >
-        <div className="flex items-center gap-2">
-          {live && <span className="rounded bg-accent px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-white">Live</span>}
+        <div className="flex items-center gap-2.5">
+          {live && (
+            <span className="rounded-md bg-live px-2 py-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-white shadow-[0_2px_10px_rgba(229,96,79,0.35)]">
+              Live
+            </span>
+          )}
           <div>
             <p className="text-sm font-semibold text-ink-1">{title}</p>
             {subtitle && <p className="text-xs text-ink-2">{subtitle}</p>}
@@ -209,7 +212,7 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
               const v = videoRef.current
               if (v) v.currentTime = Number(e.target.value)
             }}
-            className="mb-2 w-full accent-[var(--color-accent)]"
+            className="mb-2 w-full accent-[var(--color-ink-1)]"
           />
         )}
         <div className="flex items-center gap-3 text-ink-1">
@@ -226,7 +229,7 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
           <input
             type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume}
             onChange={(e) => { setVolume(Number(e.target.value)); setMuted(Number(e.target.value) === 0) }}
-            className="w-24 accent-[var(--color-accent)]"
+            className="w-24 accent-[var(--color-ink-1)]"
             aria-label="Громкость"
           />
           <span className="ml-auto text-xs tabular-nums text-ink-2">

@@ -26,21 +26,21 @@ export function MainLayout({ route, navigate, children }: { route: Route; naviga
     <div className="flex h-screen min-h-0 flex-col bg-surface text-ink-1">
       <header className="flex items-center gap-4 border-b border-surface-3 px-4 py-3 sm:px-6">
         <button onClick={() => navigate('player')} className="flex items-center gap-2.5">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-accent text-sm font-black text-white shadow-md shadow-black/20">
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-b from-surface-2 to-surface-1 text-sm font-black text-ink-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_2px_8px_rgba(0,0,0,0.4)]">
             Z
           </span>
           <span className="text-lg font-bold tracking-tight">
-            ZALA<span className="ml-1.5 rounded bg-surface-3 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-ink-2">web</span>
+            ZALA<span className="ml-1.5 text-[10px] font-semibold uppercase tracking-[0.05em] text-ink-3">web</span>
           </span>
         </button>
 
-        <nav className="ml-4 flex gap-1">
+        <nav className="ml-4 flex gap-1 rounded-xl bg-surface-1 p-1">
           {([['player', 'Телевидение'], ['epg', 'Программа']] as const).map(([r, label]) => (
             <button
               key={r}
               onClick={() => navigate(r)}
-              className={`rounded-lg px-3.5 py-2 text-sm font-medium transition ${
-                route === r ? 'bg-surface-2 text-ink-1' : 'text-ink-2 hover:bg-surface-2 hover:text-ink-1'
+              className={`rounded-lg px-3.5 py-2 text-sm transition ${
+                route === r ? 'bg-surface-2 font-semibold text-ink-1 shadow' : 'text-ink-3 hover:text-ink-1'
               }`}
             >
               {label}
@@ -50,7 +50,7 @@ export function MainLayout({ route, navigate, children }: { route: Route; naviga
 
         <button
           onClick={() => setDark(!dark)}
-          className="ml-auto rounded-lg p-2 text-ink-2 transition hover:bg-surface-2 hover:text-ink-1"
+          className="ml-auto rounded-lg p-2 text-ink-3 transition hover:bg-surface-2 hover:text-ink-1"
           aria-label="Переключить тему"
         >
           {dark ? (

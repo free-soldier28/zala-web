@@ -44,7 +44,7 @@ export function PlayerPage() {
   return (
     <div className="grid h-full min-h-0 gap-6 lg:grid-cols-[340px_1fr]">
       <aside className="order-2 hidden min-h-0 lg:order-1 lg:block">
-        <div className="h-full rounded-2xl border border-surface-3 bg-surface-1 p-4">
+        <div className="h-full rounded-2xl bg-surface-1 p-4 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]">
           <ChannelPanel />
         </div>
       </aside>
@@ -58,35 +58,37 @@ export function PlayerPage() {
 
         {/* Сейчас / Далее */}
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-2xl border border-accent/40 bg-accent/[0.08] p-4">
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-accent-hover">Сейчас</p>
-            <p className="font-semibold text-ink-1">{now?.title ?? '—'}</p>
-            {now && <p className="mt-0.5 text-sm text-ink-2">{fmtTime(now.start)} – {fmtTime(now.stop)}</p>}
+          <div className="rounded-xl bg-surface-2 p-4 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]">
+            <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.12em] text-ink-3">Сейчас</p>
+            <p className="text-[13px] font-semibold text-ink-1">{now?.title ?? '—'}</p>
+            {now && <p className="mt-0.5 text-sm tabular-nums text-ink-3">{fmtTime(now.start)} – {fmtTime(now.stop)}</p>}
           </div>
-          <div className="rounded-2xl border border-surface-3 bg-surface-1 p-4">
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-ink-3">Далее</p>
-            <p className="font-semibold text-ink-1">{next?.title ?? '—'}</p>
-            {next && <p className="mt-0.5 text-sm text-ink-2">{fmtTime(next.start)} – {fmtTime(next.stop)}</p>}
+          <div className="rounded-xl bg-surface-1 p-4 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]">
+            <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.12em] text-ink-3">Далее</p>
+            <p className="text-[13px] font-semibold text-ink-1">{next?.title ?? '—'}</p>
+            {next && <p className="mt-0.5 text-sm tabular-nums text-ink-3">{fmtTime(next.start)} – {fmtTime(next.stop)}</p>}
           </div>
         </div>
 
         {/* Программа дня */}
         <section>
-          <h2 className="mb-3 flex items-center gap-3 text-sm font-semibold uppercase tracking-wider text-ink-3">
+          <h2 className="mb-3 flex items-center gap-3 text-[13px] font-semibold uppercase tracking-wider text-ink-3">
             Программа канала
-            <span className="flex items-center gap-2 normal-case tracking-normal text-ink-2">
+            <span className="flex items-center gap-2 normal-case tracking-normal">
               <ChannelLogo channel={channel} size="sm" />
               <span className="font-medium text-ink-1">{channel.name}</span>
             </span>
           </h2>
-          <div className="overflow-hidden rounded-2xl border border-surface-3 bg-surface-1">
-            {restOfDay.map((p) => (
+          <div className="overflow-hidden rounded-xl bg-surface-1 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]">
+            {restOfDay.map((p, i) => (
               <div
                 key={p.id}
-                className="flex items-baseline gap-4 border-b border-surface-2 px-4 py-2.5 last:border-0 hover:bg-surface-2"
+                className={`flex items-baseline gap-4 border-t border-surface-2 px-4 py-2.5 first:border-0 hover:bg-surface-2 ${
+                  i === 0 ? 'bg-surface-2' : ''
+                }`}
               >
                 <span className="w-12 shrink-0 text-sm tabular-nums text-ink-3">{fmtTime(p.start)}</span>
-                <span className="truncate text-sm text-ink-1">{p.title}</span>
+                <span className={`truncate text-sm ${i === 0 ? 'font-semibold text-ink-1' : 'text-ink-2'}`}>{p.title}</span>
                 {p.ageRating ? <span className="ml-auto shrink-0 text-xs text-ink-3">{p.ageRating}+</span> : <span className="ml-auto" />}
               </div>
             ))}

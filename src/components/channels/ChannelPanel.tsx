@@ -32,7 +32,7 @@ export function ChannelPanel() {
         value={channelsState.search}
         onChange={(e) => channelsState.setSearch(e.target.value)}
         placeholder="Поиск каналов…"
-        className="mb-3 w-full rounded-xl border border-surface-3 bg-surface-1 px-4 py-2.5 text-sm text-ink-1 placeholder-ink-3 outline-none transition focus:border-accent/60 focus:bg-surface-2"
+        className="mb-3 w-full rounded-xl border border-surface-3 bg-surface px-4 py-2.5 text-sm text-ink-1 placeholder-ink-3 outline-none transition focus:border-surface-3 focus:bg-surface-1"
       />
 
       <div className="mb-3 flex flex-wrap gap-1.5">
@@ -40,10 +40,10 @@ export function ChannelPanel() {
           <button
             key={cat}
             onClick={() => channelsState.setActiveCategory(cat)}
-            className={`rounded-full px-3 py-1.5 text-xs font-medium transition ${
+            className={`rounded-full border px-3 py-1.5 text-xs transition ${
               channelsState.activeCategory === cat
-                ? 'bg-accent text-white shadow-md shadow-black/20'
-                : 'bg-surface-2 text-ink-2 hover:bg-surface-3 hover:text-ink-1'
+                ? 'border-surface-3 bg-surface-2 font-semibold text-ink-1'
+                : 'border-surface-3/60 bg-surface-1 text-ink-2 hover:bg-surface-2 hover:text-ink-1'
             }`}
           >
             {cat}
@@ -51,7 +51,7 @@ export function ChannelPanel() {
         ))}
       </div>
 
-      <div ref={listRef} className="min-h-0 flex-1 space-y-1.5 overflow-y-auto pr-1">
+      <div ref={listRef} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1">
         {visible.map((ch) => {
           const epg = channelsState.ensureEpg(ch, new Date())
           const nowTs = Date.now()
