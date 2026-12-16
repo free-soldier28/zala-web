@@ -12,6 +12,7 @@
   --color-surface-1: #171b21;     /* панели, карточки */
   --color-surface-2: #20262e;     /* ховер, активные плашки */
   --color-surface-3: #2a313b;     /* границы, выделение */
+  --color-highlight: #242c36;     /* активная строка/карточка «сейчас» */
 
   --color-ink-1: #eef1f5;         /* основной текст */
   --color-ink-2: #aab3bd;         /* вторичный текст */
@@ -39,6 +40,7 @@ html:not(.dark) {
   --color-surface-1: #ffffff;    /* панели/карточки */
   --color-surface-2: #e6ebf1;    /* ховер, активные плашки */
   --color-surface-3: #c9d2dc;    /* границы — тёмные, читаемые */
+  --color-highlight: #d8e2ee;    /* активная строка/карточка «сейчас» — заметнее surface-2 */
 
   --color-ink-1: #171d24;
   --color-ink-2: #46525e;

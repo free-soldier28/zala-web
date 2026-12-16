@@ -58,8 +58,8 @@ export function PlayerPage() {
 
         {/* Сейчас / Далее */}
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-xl bg-surface-2 p-4 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]">
-            <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.12em] text-ink-3">Сейчас</p>
+          <div className="rounded-xl bg-highlight p-4 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]">
+            <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.12em] text-ink-2">Сейчас</p>
             <p className="text-[13px] font-semibold text-ink-1">{now?.title ?? '—'}</p>
             {now && <p className="mt-0.5 text-sm tabular-nums text-ink-3">{fmtTime(now.start)} – {fmtTime(now.stop)}</p>}
           </div>
@@ -84,7 +84,7 @@ export function PlayerPage() {
               <div
                 key={p.id}
                 className={`flex items-baseline gap-4 border-t border-surface-2 px-4 py-2.5 first:border-0 hover:bg-surface-2 ${
-                  i === 0 ? 'bg-surface-2' : ''
+                  i === 0 ? 'bg-highlight' : ''
                 }`}
               >
                 <span className="w-12 shrink-0 text-sm tabular-nums text-ink-3">{fmtTime(p.start)}</span>
