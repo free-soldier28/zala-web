@@ -29,7 +29,7 @@ export function ChannelCard({ channel, now, showLiveDot = false }: Props) {
       <span className="w-6 shrink-0 text-right text-xs tabular-nums text-ink-3">{channel.number}</span>
       <ChannelLogo channel={channel} />
       <span className="min-w-0 flex-1">
-        <span className={`block truncate text-[13px] ${active ? 'font-semibold text-white' : 'text-ink-1'}`}>{channel.name}</span>
+        <span className={`block truncate text-[13px] text-ink-1 ${active ? 'font-semibold' : ''}`}>{channel.name}</span>
         <span className="flex items-center gap-1.5 truncate text-xs text-ink-3">
           {now && showLiveDot && (
             <span className="h-[5px] w-[5px] shrink-0 rounded-full bg-live" aria-label="идёт сейчас" />
