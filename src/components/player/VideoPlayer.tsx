@@ -162,8 +162,8 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
       {status === 'error' && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/70 px-6 text-center">
           <div>
-            <p className="text-lg font-semibold text-ink-1">Поток недоступен</p>
-            <p className="mt-1 text-sm text-ink-2">Демо-поток не отвечает. Попробуйте другой канал.</p>
+            <p className="text-lg font-semibold text-white">Поток недоступен</p>
+            <p className="mt-1 text-sm text-white/70">Демо-поток не отвечает. Попробуйте другой канал.</p>
           </div>
         </div>
       )}
@@ -188,8 +188,8 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
             </span>
           )}
           <div>
-            <p className="text-sm font-semibold text-ink-1">{title}</p>
-            {subtitle && <p className="text-xs text-ink-2">{subtitle}</p>}
+            <p className="text-sm font-semibold text-white">{title}</p>
+            {subtitle && <p className="text-xs text-white/75">{subtitle}</p>}
           </div>
         </div>
       </div>
@@ -212,10 +212,10 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
               const v = videoRef.current
               if (v) v.currentTime = Number(e.target.value)
             }}
-            className="mb-2 w-full accent-[var(--color-ink-1)]"
+            className="mb-2 w-full accent-white"
           />
         )}
-        <div className="flex items-center gap-3 text-ink-1">
+        <div className="flex items-center gap-3 text-white">
           <button onClick={togglePlay} className="rounded-lg p-1.5 hover:bg-white/10" aria-label={playing ? 'Пауза' : 'Играть'}>
             {playing
               ? <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
@@ -229,10 +229,10 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
           <input
             type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume}
             onChange={(e) => { setVolume(Number(e.target.value)); setMuted(Number(e.target.value) === 0) }}
-            className="w-24 accent-[var(--color-ink-1)]"
+            className="w-24 accent-white"
             aria-label="Громкость"
           />
-          <span className="ml-auto text-xs tabular-nums text-ink-2">
+          <span className="ml-auto text-xs tabular-nums text-white/70">
             {live ? 'Прямой эфир' : `${fmt(time)} / ${fmt(duration)}`}
           </span>
           <button onClick={toggleFullscreen} className="rounded-lg p-1.5 hover:bg-white/10" aria-label="Полный экран">
