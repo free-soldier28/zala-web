@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { epgKeyFor, useChannels } from '../store/channels'
+import { useFavorites } from '../store/favorites'
 import { usePlayer } from '../store/player'
 import { VideoPlayer } from '../components/player/VideoPlayer'
 import { ChannelPanel } from '../components/channels/ChannelPanel'
@@ -32,6 +33,8 @@ export function PlayerPage() {
   const epgSettled = useChannels((s) => s.epgSettled)
   const currentChannelId = usePlayer((s) => s.currentChannelId)
   const setChannel = usePlayer((s) => s.setChannel)
+  const favorites = useFavorites((s) => s.ids)
+  const toggleFavorite = useFavorites((s) => s.toggle)
   const [nowTs, setNowTs] = useState(Date.now())
   const [sheetOpen, setSheetOpen] = useState(false)
 
@@ -82,8 +85,11 @@ export function PlayerPage() {
           <div className="absolute inset-x-0 bottom-0 top-16 flex flex-col rounded-t-2xl bg-surface p-4 pt-3 shadow-2xl">
             <div className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-surface-3" />
             <div className="min-h-0 flex-1" onClick={(e) => {
-              // закрываем шторку после выбора канала
-              if ((e.target as HTMLElement).closest('[data-channel]')) setSheetOpen(false)
+              // закрываем шторку после выбора канала, но не после нажатия на сердечко
+              const target = e.target as HTMLElement
+              if (!target.closest('[data-channel]')) return
+              if (target.closest('[data-no-close]')) return
+              setSheetOpen(false)
             }}>
               <ChannelPanel />
             </div>
@@ -93,7 +99,7 @@ export function PlayerPage() {
 
       <main className="order-1 min-h-0 min-w-0 space-y-4 overflow-y-auto pr-1 sm:space-y-6 lg:order-2">
         {/* мобильная кнопка выбора канала */}
-        <div className="flex items-center gap-3 lg:hidden">
+        <div className="flex items-stretch gap-2 lg:hidden">
           <button
             onClick={() => setSheetOpen(true)}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-xl bg-surface-1 p-3 text-left shadow-[inset_0_0_0_1px_theme(colors.surface-3)] active:bg-surface-2"
@@ -107,6 +113,21 @@ export function PlayerPage() {
             </span>
             <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 fill-none stroke-ink-3" strokeWidth="2">
               <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+
+          {/* избранное текущего канала — в мобильном виде иначе до него не добраться */}
+          <button
+            type="button"
+            onClick={() => toggleFavorite(channel.id)}
+            aria-label={favorites.includes(channel.id) ? 'Убрать из избранного' : 'Добавить в избранное'}
+            aria-pressed={favorites.includes(channel.id)}
+            className={`grid w-12 shrink-0 place-items-center rounded-xl bg-surface-1 shadow-[inset_0_0_0_1px_theme(colors.surface-3)] transition active:scale-95 active:bg-surface-2 ${
+              favorites.includes(channel.id) ? 'text-live' : 'text-ink-3'
+            }`}
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" fill={favorites.includes(channel.id) ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
+              <path d="m12 21-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09A5.99 5.99 0 0 1 16.5 3C19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.18L12 21z" />
             </svg>
           </button>
         </div>
