@@ -22,7 +22,10 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
   const hideTimer = useRef<number | undefined>(undefined)
 
   const [playing, setPlaying] = useState(false)
-  const [muted, setMuted] = useState(true)
+  // звук включён по умолчанию; если браузер заблокирует автоплей со звуком,
+  // покажем кнопку «Включить звук» и работаем в muted-режиме
+  const [muted, setMuted] = useState(false)
+  const [needUnmute, setNeedUnmute] = useState(false)
   const [volume, setVolume] = useState(0.8)
   const [duration, setDuration] = useState(0)
   const [time, setTime] = useState(0)
@@ -43,7 +46,14 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
       hls.attachMedia(video)
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         setStatus('ready')
-        void video.play().catch(() => setPlaying(false))
+        // пытаемся стартовать со звуком; при блокировке — muted + кнопка
+        video.muted = false
+        video.play().catch(() => {
+          video.muted = true
+          setMuted(true)
+          setNeedUnmute(true)
+          void video.play().catch(() => setPlaying(false))
+        })
       })
       hls.on(Hls.Events.ERROR, (_e, data) => {
         if (data.fatal) setStatus('error')
@@ -103,9 +113,13 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
   const togglePlay = useCallback(() => {
     const v = videoRef.current
     if (!v) return
-    if (v.paused) void v.play()
+    if (v.paused) {
+      // жест пользователя — можно включить звук, если он был заблокирован
+      if (needUnmute) { v.muted = false; setMuted(false); setNeedUnmute(false) }
+      void v.play()
+    }
     else v.pause()
-  }, [])
+  }, [needUnmute])
 
   const toggleFullscreen = useCallback(() => {
     const el = containerRef.current
@@ -151,8 +165,23 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
         className="h-full w-full object-contain"
         playsInline
         autoPlay
-        muted
       />
+
+      {/* Браузер заблокировал автоплей со звуком — предлагаем включить */}
+      {needUnmute && (
+        <button
+          onClick={(e) => {
+            e.stopPropagation()
+            const v = videoRef.current
+            if (v) { v.muted = false; void v.play() }
+            setMuted(false)
+            setNeedUnmute(false)
+          }}
+          className="absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded-full bg-black/70 px-4 py-2 text-xs font-semibold text-white backdrop-blur transition hover:bg-black/85"
+        >
+          🔇 Включить звук
+        </button>
+      )}
 
       {status === 'loading' && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
