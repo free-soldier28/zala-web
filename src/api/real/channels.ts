@@ -150,6 +150,9 @@ export async function fetchOttChannels(signal?: AbortSignal): Promise<Channel[]>
   if (lastErr && results.length === 0) throw lastErr
   if (!results.length) throw new Error('OTT API: каналы не получены')
 
-  results.sort((a, b) => a.number - b.number)
+  // сортируем по исходному номеру, затем по имени
+  results.sort((a, b) => a.number - b.number || a.name.localeCompare(b.name, 'ru'))
+  // в API номера повторяются (региональные версии каналов) — делаем сквозную нумерацию
+  results.forEach((c, i) => { c.number = i + 1 })
   return results
 }
