@@ -118,15 +118,6 @@ export function EpgPage() {
     return () => { cancelled = true }
   }, [visibleTick, channels, date, currentChannelId, ensureEpg])
 
-  // автоскролл к «сейчас»
-  useEffect(() => {
-    if (!isToday || !nowLineRef.current || !scrollRef.current) return
-    const left = nowLineRef.current.offsetLeft
-    scrollRef.current.scrollTo({ left: Math.max(0, left - 200) })
-  }, [isToday, dayOffset, rows.length])
-
-  const hours = Array.from({ length: 24 }, (_, i) => i)
-
   // на мобильных колонка каналов уже, часы чуть компактнее
   const [colW, setColW] = useState(220)
   useEffect(() => {
@@ -136,6 +127,15 @@ export function EpgPage() {
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
   }, [])
+
+  // автоскролл к «сейчас» (учитывая липкую колонку каналов)
+  useEffect(() => {
+    if (!isToday || !nowLineRef.current || !scrollRef.current) return
+    const left = nowLineRef.current.offsetLeft
+    scrollRef.current.scrollTo({ left: Math.max(0, left - colW - 40) })
+  }, [isToday, dayOffset, rows.length, colW])
+
+  const hours = Array.from({ length: 24 }, (_, i) => i)
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 sm:gap-4">
