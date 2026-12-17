@@ -21,9 +21,10 @@ export function getApiMode(): ApiMode {
   const env = (import.meta as { env?: Record<string, string> }).env?.VITE_API_MODE
   if (env === 'real' || env === 'mock') return env
   try {
-    return localStorage.getItem(MODE_KEY) === 'real' ? 'real' : 'mock'
+    // по умолчанию — реальные каналы; 'mock' остаётся для отладки через localStorage
+    return localStorage.getItem(MODE_KEY) === 'mock' ? 'mock' : 'real'
   } catch {
-    return 'mock'
+    return 'real'
   }
 }
 
