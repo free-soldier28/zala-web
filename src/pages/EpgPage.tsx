@@ -41,18 +41,33 @@ export function EpgPage() {
   const dayStart = date.getTime()
   const isToday = dayOffset === 0
 
-  // программная сетка: по каналам на выбранный день.
-  // В real-режиме EPG не грузим на все 150+ каналов сразу — иначе браузер
-  // захлёбывается сотнями запросов. Грузим первые видимые.
-  const epgLimit = channels[0]?.source === 'real' ? 12 : channels.length
+  // программная сетка: строки читают уже загруженный EPG из стора,
+  // а фоновая очередь ниже постепенно его наполняет.
+  const epgMap = useChannels((s) => s.epgByChannelDate)
   const rows = useMemo(
     () =>
-      channels.map((ch, i) => ({
+      channels.map((ch) => ({
         channel: ch,
-        programmes: i < epgLimit ? (ensureEpg(ch, date)?.programmes ?? []) : [],
+        programmes: epgMap.get(`${ch.id}|${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`)?.programmes ?? [],
       })),
-    [channels, date, ensureEpg, nowTs, epgLimit],
+    [channels, date, epgMap],
   )
+
+  // фоновая дозагрузка EPG (по 4 параллельно)
+  useEffect(() => {
+    if (!channels.length) return
+    let cancelled = false
+    let index = 0
+    const workers = Array.from({ length: 4 }, async () => {
+      while (!cancelled && index < channels.length) {
+        const ch = channels[index++]
+        try { ensureEpg(ch, date) } catch { /* канал без EPG */ }
+        await new Promise((r) => setTimeout(r, 60))
+      }
+    })
+    void Promise.all(workers)
+    return () => { cancelled = true }
+  }, [channels, date, ensureEpg])
 
   // автоскролл к «сейчас»
   useEffect(() => {
