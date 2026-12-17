@@ -3,7 +3,6 @@ import { filteredChannels, useChannels } from '../../store/channels'
 import { useFavorites } from '../../store/favorites'
 import { usePlayer } from '../../store/player'
 import { ChannelCard } from './ChannelCard'
-import { mockCategories } from '../../api/mock/channels'
 
 export function ChannelPanel() {
   const channelsState = useChannels()
@@ -36,7 +35,7 @@ export function ChannelPanel() {
       />
 
       <div className="mb-3 flex flex-wrap gap-1.5">
-        {mockCategories.map((cat) => (
+        {channelsState.categories.map((cat) => (
           <button
             key={cat}
             onClick={() => channelsState.setActiveCategory(cat)}

@@ -89,13 +89,15 @@ export const useChannels = create<ChannelsState>((set, get) => ({
 
 export function filteredChannels(state: Pick<ChannelsState, 'channels' | 'activeCategory' | 'search'>, favorites: string[]): Channel[] {
   const q = state.search.trim().toLowerCase()
+  const cat = state.activeCategory
   return state.channels.filter((c) => {
-    if (state.activeCategory === 'Избранное' && !favorites.includes(c.id)) return false
-    if (state.activeCategory === 'HD' && !c.hd) return false
-    if (
-      state.activeCategory !== 'Все' && state.activeCategory !== 'Избранное' && state.activeCategory !== 'HD' &&
-      c.category !== state.activeCategory
-    ) return false
+    if (cat === 'Избранное' && !favorites.includes(c.id)) return false
+    if (cat === 'HD' && !c.hd) return false
+    if (cat !== 'Все' && cat !== 'Избранное' && cat !== 'HD') {
+      // реальные категории приходят в subjects; моки — в category
+      const inSubjects = c.subjects?.includes(cat) ?? false
+      if (!inSubjects && c.category !== cat) return false
+    }
     if (q && !c.name.toLowerCase().includes(q)) return false
     return true
   })

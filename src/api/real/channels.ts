@@ -26,6 +26,7 @@ export interface OttChannel {
   videoServerProtocol?: string
   isErotic?: string | number
   is_crypted?: string | number
+  subjects?: string[]
 }
 
 export interface OttChannelsResponse {
@@ -55,7 +56,37 @@ function isHlsUrl(u: string): boolean {
   return /\.m3u8(\?|$)/i.test(u)
 }
 
-export function mapOttChannel(c: OttChannel, index: number): Channel | null {
+/** Справочник категорий (subjects): id → имя. */
+export interface SubjectInfo {
+  id: string
+  name: string
+  sortOrder: number
+}
+
+let subjectsCache: SubjectInfo[] | null = null
+
+export async function fetchChannelSubjects(signal?: AbortSignal): Promise<SubjectInfo[]> {
+  if (subjectsCache) return subjectsCache
+  try {
+    const res = await fetch(`${OTT}/CacheClientJson/simple/json/ChannelSubject/list?lang=RUS`, { signal, credentials: 'omit' })
+    if (!res.ok) return []
+    const json = (await res.json()) as { row?: Array<Record<string, unknown>> }
+    const rows = Array.isArray(json.row) ? json.row : []
+    subjectsCache = rows
+      .map((r) => ({
+        id: String(r.ChannelSubject_ID ?? ''),
+        name: String(r.ChannelSubject_name ?? '').trim(),
+        sortOrder: Number(r.ChannelSubject_sortOrder ?? 999),
+      }))
+      .filter((s) => s.id && s.name)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+    return subjectsCache
+  } catch {
+    return []
+  }
+}
+
+export function mapOttChannel(c: OttChannel, index: number, subjectNameById?: Map<string, string>): Channel | null {
   const name = (c.bcname ?? '').trim()
   if (!name) return null
 
@@ -66,14 +97,20 @@ export function mapOttChannel(c: OttChannel, index: number): Channel | null {
   if (encrypted) return null
 
   const id = c.bcid || `ott-${index}`
-  const category = 'Все'
+  const subjects = Array.isArray(c.subjects)
+    ? c.subjects.map((s) => subjectNameById?.get(String(s)) ?? '').filter(Boolean)
+    : []
+  const isHd = subjects.includes('HD') || String((c as { isHD?: string | number }).isHD ?? '') === '1' || /HD|FHD|UHD|4K/i.test(name)
+  const primary = subjects.find((s) => s !== 'HD') ?? 'Все'
+
   return {
     id,
     number: Number(c.num) || index + 1,
     name,
-    category,
-    genre: category,
-    hd: String((c as { isHD?: string | number }).isHD ?? '') === '1' || /HD|FHD|UHD|4K/i.test(name),
+    category: primary,
+    subjects,
+    genre: primary,
+    hd: isHd,
     colorSeed: MUTED_PALETTE[hash(name) % MUTED_PALETTE.length],
     streamUrl: streamUrl.replace(/^http:\/\//, 'https://'),
     logoUrl: ottLogoUrl(c.logo),
@@ -87,6 +124,9 @@ export async function fetchOttChannels(signal?: AbortSignal): Promise<Channel[]>
   const seen = new Set<string>()
   let lastErr: unknown = null
 
+  const subjects = await fetchChannelSubjects(signal)
+  const subjectNameById = new Map(subjects.map((s) => [s.id, s.name]))
+
   for (const { pkg, loc } of PACKAGES) {
     try {
       const url = `${OTT}/CacheClientJson/json/ChannelPackage/list_channels?channelPackageId=${pkg}&locationId=${loc}&from=0&to=9999&lang=RUS`
@@ -98,7 +138,7 @@ export async function fetchOttChannels(signal?: AbortSignal): Promise<Channel[]>
       for (const c of list) {
         const name = (c.bcname ?? '').trim()
         if (!name || seen.has(name)) continue
-        const mapped = mapOttChannel(c, results.length)
+        const mapped = mapOttChannel(c, results.length, subjectNameById)
         if (mapped) { seen.add(name); results.push(mapped) }
       }
       if (results.length >= 50) break // первый содержательный пакет — хватит

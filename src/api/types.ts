@@ -3,6 +3,8 @@ export interface Channel {
   number: number
   name: string
   category: string
+  /** все категории канала (subject-справочник OTT) */
+  subjects?: string[]
   genre: string
   hd: boolean
   /** hex без '#', для генерации логотипа-заглушки */
