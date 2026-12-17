@@ -51,16 +51,22 @@ export function epgDayKey(d: Date): string {
   return `${y}${m}${day}`
 }
 
+/** Запоминаем локацию, по которой EPG реально отвечает, чтобы не долбить все подряд. */
+let workingLoc: string | null = null
+
 /**
  * Публичный EPG OTT: EPG/get_by_Chnnl?channelId=<bcid>&startUnixDt=<unix>
- * Дает окно передач от заданного момента (сортировка по sdate).
+ * Дает окно передач от заданного момента.
  */
 export async function fetchOttEpg(channel: Channel, date: Date, signal?: AbortSignal): Promise<EpgDay | null> {
-  // начало локальных суток запрошенной даты
   const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
   const startUnix = Math.floor(dayStart / 1000)
 
-  for (const { loc } of PACKAGES) {
+  const locs = workingLoc
+    ? [workingLoc, ...PACKAGES.map((p) => p.loc).filter((l) => l !== workingLoc)]
+    : PACKAGES.map((p) => p.loc)
+
+  for (const loc of locs) {
     try {
       const url = `${OTT}/CacheClientJson/json/EPG/get_by_Chnnl?channelId=${encodeURIComponent(channel.id)}&locationId=${loc}&startUnixDt=${startUnix}&from=0&to=9999&lang=RUS`
       const res = await fetch(url, { signal, credentials: 'omit' })
@@ -71,16 +77,17 @@ export async function fetchOttEpg(channel: Channel, date: Date, signal?: AbortSi
       const programmes = list
         .map((it) => mapEpgItem(it, channel.id))
         .filter((p): p is Programme => p !== null)
-        .filter((p) => p.stop > dayStart) // отсекаем вчерашнее
+        .filter((p) => p.stop > dayStart)
         .sort((a, b) => a.start - b.start)
 
+      workingLoc = loc
       if (programmes.length) {
         const d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
         return { channelId: channel.id, dateStart: d.getTime(), programmes }
       }
-      // пустой ответ — возможно, эта локация не знает канал; пробуем следующую
+      return null
     } catch {
-      // следующая локация
+      // пробуем следующую локацию только при ошибке сети
     }
   }
   return null

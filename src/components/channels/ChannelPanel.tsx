@@ -53,7 +53,10 @@ export function ChannelPanel() {
 
       <div ref={listRef} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1">
         {visible.map((ch) => {
-          const epg = channelsState.ensureEpg(ch, new Date())
+          // В реальном режиме не грузим EPG на каждый канал списка —
+          // это сотни запросов и подвешивает браузер. Программа грузится
+          // только для выбранного канала (PlayerPage) и в сетке EPG.
+          const epg = ch.source === 'real' ? undefined : channelsState.ensureEpg(ch, new Date())
           const nowTs = Date.now()
           const now = epg?.programmes.find((p) => p.start <= nowTs && p.stop > nowTs)
           return (

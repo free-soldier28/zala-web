@@ -41,14 +41,17 @@ export function EpgPage() {
   const dayStart = date.getTime()
   const isToday = dayOffset === 0
 
-  // программная сетка: по каналам на выбранный день
+  // программная сетка: по каналам на выбранный день.
+  // В real-режиме EPG не грузим на все 150+ каналов сразу — иначе браузер
+  // захлёбывается сотнями запросов. Грузим первые видимые.
+  const epgLimit = channels[0]?.source === 'real' ? 12 : channels.length
   const rows = useMemo(
     () =>
-      channels.map((ch) => ({
+      channels.map((ch, i) => ({
         channel: ch,
-        programmes: ensureEpg(ch, date)?.programmes ?? [],
+        programmes: i < epgLimit ? (ensureEpg(ch, date)?.programmes ?? []) : [],
       })),
-    [channels, date, ensureEpg, nowTs],
+    [channels, date, ensureEpg, nowTs, epgLimit],
   )
 
   // автоскролл к «сейчас»

@@ -23,6 +23,9 @@ interface ChannelsState {
 const dayKey = (channelId: string, d: Date) =>
   `${channelId}|${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 
+/** Защита от дублей: пока запрос в полёте, повторно не запускаем. */
+const inFlight = new Set<string>()
+
 export const useChannels = create<ChannelsState>((set, get) => ({
   channels: [],
   categories: [],
@@ -68,14 +71,18 @@ export const useChannels = create<ChannelsState>((set, get) => ({
 
   ensureEpg(channel, date) {
     const key = dayKey(channel.id, date)
-    const map = get().epgByChannelDate
-    const existing = map.get(key)
+    const existing = get().epgByChannelDate.get(key)
     if (existing) return existing
-    api.getEpgForDay(channel, date).then((epg) => {
-      const next = new Map(get().epgByChannelDate)
-      next.set(key, epg)
-      set({ epgByChannelDate: next })
-    })
+    if (inFlight.has(key)) return undefined
+    inFlight.add(key)
+    api.getEpgForDay(channel, date)
+      .then((epg) => {
+        const next = new Map(get().epgByChannelDate)
+        next.set(key, epg)
+        set({ epgByChannelDate: next })
+      })
+      .catch(() => { /* тихо игнорируем: канал может не иметь EPG */ })
+      .finally(() => { inFlight.delete(key) })
     return undefined
   },
 }))
