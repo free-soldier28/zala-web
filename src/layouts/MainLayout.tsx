@@ -28,7 +28,7 @@ export function MainLayout({ route, navigate, children }: { route: Route; naviga
 
   return (
     <div className="flex h-screen min-h-0 flex-col bg-surface text-ink-1">
-      <header className="flex items-center gap-4 border-b border-surface-3 px-4 py-3 sm:px-6">
+      <header className="flex items-center gap-2 border-b border-surface-3 px-3 py-2 sm:gap-4 sm:px-6 sm:py-3">
         <button onClick={() => navigate('player')} className="relative flex items-center pr-2">
           {/* дымка за всем словом */}
           <span
@@ -47,12 +47,12 @@ export function MainLayout({ route, navigate, children }: { route: Route; naviga
           </span>
         </button>
 
-        <nav className="ml-4 flex gap-1 rounded-xl bg-surface-1 p-1">
+        <nav className="ml-1 flex gap-1 rounded-xl bg-surface-1 p-1 sm:ml-4">
           {([['player', 'Телевидение'], ['epg', 'Программа']] as const).map(([r, label]) => (
             <button
               key={r}
               onClick={() => navigate(r)}
-              className={`rounded-lg px-3.5 py-2 text-sm transition ${
+              className={`rounded-lg px-2.5 py-2 text-xs transition sm:px-3.5 sm:text-sm ${
                 route === r ? 'bg-surface-2 font-semibold text-ink-1 shadow' : 'text-ink-3 hover:text-ink-1'
               }`}
             >
@@ -87,7 +87,7 @@ export function MainLayout({ route, navigate, children }: { route: Route; naviga
         </button>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-hidden p-4 sm:p-6">{children}</div>
+      <div className="min-h-0 flex-1 overflow-hidden p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-6">{children}</div>
     </div>
   )
 }

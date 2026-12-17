@@ -14,6 +14,7 @@ export function PlayerPage() {
   const currentChannelId = usePlayer((s) => s.currentChannelId)
   const setChannel = usePlayer((s) => s.setChannel)
   const [nowTs, setNowTs] = useState(Date.now())
+  const [sheetOpen, setSheetOpen] = useState(false)
 
   useEffect(() => {
     const t = window.setInterval(() => setNowTs(Date.now()), 30_000)
@@ -42,14 +43,54 @@ export function PlayerPage() {
   }
 
   return (
-    <div className="grid h-full min-h-0 gap-6 lg:grid-cols-[340px_1fr]">
+    <div className="flex h-full min-h-0 flex-col gap-4 lg:grid lg:grid-cols-[340px_1fr] lg:gap-6">
+      {/* десктоп: постоянная панель каналов */}
       <aside className="order-2 hidden min-h-0 lg:order-1 lg:block">
         <div className="h-full rounded-2xl bg-surface-1 p-4 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]">
           <ChannelPanel />
         </div>
       </aside>
 
-      <main className="order-1 min-h-0 min-w-0 space-y-6 overflow-y-auto pr-1 lg:order-2">
+      {/* мобильные: шторка каналов */}
+      {sheetOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-label="Список каналов">
+          <button
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            aria-label="Закрыть список каналов"
+            onClick={() => setSheetOpen(false)}
+          />
+          <div className="absolute inset-x-0 bottom-0 top-16 flex flex-col rounded-t-2xl bg-surface p-4 pt-3 shadow-2xl">
+            <div className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-surface-3" />
+            <div className="min-h-0 flex-1" onClick={(e) => {
+              // закрываем шторку после выбора канала
+              if ((e.target as HTMLElement).closest('[data-channel]')) setSheetOpen(false)
+            }}>
+              <ChannelPanel />
+            </div>
+          </div>
+        </div>
+      )}
+
+      <main className="order-1 min-h-0 min-w-0 space-y-4 overflow-y-auto pr-1 sm:space-y-6 lg:order-2">
+        {/* мобильная кнопка выбора канала */}
+        <div className="flex items-center gap-3 lg:hidden">
+          <button
+            onClick={() => setSheetOpen(true)}
+            className="flex min-w-0 flex-1 items-center gap-3 rounded-xl bg-surface-1 p-3 text-left shadow-[inset_0_0_0_1px_theme(colors.surface-3)] active:bg-surface-2"
+          >
+            <ChannelLogo channel={channel} size="sm" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold text-ink-1">{channel.name}</span>
+              <span className="block truncate text-xs text-ink-3">
+                {now ? `${fmtTime(now.start)} ${now.title}` : 'Каналы'}
+              </span>
+            </span>
+            <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 fill-none stroke-ink-3" strokeWidth="2">
+              <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        </div>
+
         <VideoPlayer
           src={channel.streamUrl}
           title={channel.name}
