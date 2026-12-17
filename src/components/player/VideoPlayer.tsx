@@ -5,6 +5,8 @@ interface Props {
   src: string
   title: string
   subtitle?: string
+  /** канал всегда в прямом эфире: без промотки/прогресса */
+  forceLive?: boolean
 }
 
 function fmt(sec: number): string {
@@ -15,7 +17,7 @@ function fmt(sec: number): string {
   return `${h > 0 ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(ss).padStart(2, '0')}`
 }
 
-export function VideoPlayer({ src, title, subtitle }: Props) {
+export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const hlsRef = useRef<Hls | null>(null)
@@ -30,7 +32,7 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
   const [duration, setDuration] = useState(0)
   const [time, setTime] = useState(0)
   const [controlsVisible, setControlsVisible] = useState(true)
-  const [live, setLive] = useState(true)
+  const [live, setLive] = useState(forceLive)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
 
   // --- HLS attach ---
@@ -80,7 +82,7 @@ export function VideoPlayer({ src, title, subtitle }: Props) {
     const onTime = () => setTime(v.currentTime)
     const onMeta = () => {
       setDuration(Number.isFinite(v.duration) ? v.duration : 0)
-      setLive(!Number.isFinite(v.duration) || v.duration === 0)
+      setLive(forceLive || !Number.isFinite(v.duration) || v.duration === 0)
     }
     v.addEventListener('play', onPlay)
     v.addEventListener('pause', onPause)

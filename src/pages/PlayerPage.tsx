@@ -95,6 +95,7 @@ export function PlayerPage() {
           src={channel.streamUrl}
           title={channel.name}
           subtitle={now ? `${fmtTime(now.start)}–${fmtTime(now.stop)} · ${now.title}` : undefined}
+          forceLive={channel.source === 'real'}
         />
 
         {/* Сейчас / Далее */}
