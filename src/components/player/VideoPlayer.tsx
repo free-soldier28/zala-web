@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
-import Hls from 'hls.js'
+import type Hls from 'hls.js'
 
 interface Props {
   src: string
@@ -36,38 +36,57 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
 
   // --- HLS attach ---
+  // hls.js подгружается отдельным чанком: интерфейс и программа канала
+  // появляются не дожидаясь библиотеки воспроизведения (~120 КБ gzip)
   useEffect(() => {
     const video = videoRef.current
     if (!video) return
     setStatus('loading')
     let hls: Hls | null = null
-    if (Hls.isSupported()) {
-      hls = new Hls({ lowLatencyMode: false })
-      hlsRef.current = hls
-      hls.loadSource(src)
-      hls.attachMedia(video)
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        setStatus('ready')
-        // пытаемся стартовать со звуком; при блокировке — muted + кнопка
-        video.muted = false
-        video.play().catch(() => {
-          video.muted = true
-          setMuted(true)
-          setNeedUnmute(true)
-          void video.play().catch(() => setPlaying(false))
-        })
-      })
-      hls.on(Hls.Events.ERROR, (_e, data) => {
-        if (data.fatal) setStatus('error')
-      })
-    } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    let cancelled = false
+
+    const attachNative = () => {
       video.src = src
       setStatus('ready')
       void video.play().catch(() => setPlaying(false))
-    } else {
-      setStatus('error')
     }
+
+    void import('hls.js')
+      .then(({ default: HlsLib }) => {
+        if (cancelled) return
+        if (HlsLib.isSupported()) {
+          hls = new HlsLib({ lowLatencyMode: false })
+          hlsRef.current = hls
+          hls.loadSource(src)
+          hls.attachMedia(video)
+          hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
+            setStatus('ready')
+            // пытаемся стартовать со звуком; при блокировке — muted + кнопка
+            video.muted = false
+            video.play().catch(() => {
+              video.muted = true
+              setMuted(true)
+              setNeedUnmute(true)
+              void video.play().catch(() => setPlaying(false))
+            })
+          })
+          hls.on(HlsLib.Events.ERROR, (_e, data) => {
+            if (data.fatal) setStatus('error')
+          })
+        } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+          attachNative()
+        } else {
+          setStatus('error')
+        }
+      })
+      .catch(() => {
+        if (cancelled) return
+        if (video.canPlayType('application/vnd.apple.mpegurl')) attachNative()
+        else setStatus('error')
+      })
+
     return () => {
+      cancelled = true
       hls?.destroy()
       hlsRef.current = null
     }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useChannels } from '../store/channels'
+import { epgKeyFor, useChannels } from '../store/channels'
 import { usePlayer } from '../store/player'
 import { ChannelLogo } from '../components/channels/ChannelLogo'
 import type { Programme } from '../api'
@@ -12,7 +12,9 @@ function fmtTime(ts: number) {
 }
 
 export function EpgPage() {
-  const { channels, ensureEpg, load } = useChannels()
+  const channels = useChannels((s) => s.channels)
+  const ensureEpg = useChannels((s) => s.ensureEpg)
+  const load = useChannels((s) => s.load)
   const setChannel = usePlayer((s) => s.setChannel)
   const [dayOffset, setDayOffset] = useState(0)
   const [nowTs, setNowTs] = useState(Date.now())
@@ -48,7 +50,7 @@ export function EpgPage() {
     () =>
       channels.map((ch) => ({
         channel: ch,
-        programmes: epgMap.get(`${ch.id}|${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`)?.programmes ?? [],
+        programmes: epgMap.get(epgKeyFor(ch.id, date))?.programmes ?? [],
       })),
     [channels, date, epgMap],
   )

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useChannels } from '../store/channels'
+import { useEffect, useState } from 'react'
+import { epgKeyFor, useChannels } from '../store/channels'
 import { usePlayer } from '../store/player'
 import { VideoPlayer } from '../components/player/VideoPlayer'
 import { ChannelPanel } from '../components/channels/ChannelPanel'
@@ -9,8 +9,27 @@ function fmtTime(ts: number) {
   return new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
 }
 
+/** Скелетон строк, пока программа канала в пути. */
+function PendingLines({ widths }: { widths: string[] }) {
+  return (
+    <div className="space-y-1.5">
+      {widths.map((w, i) => (
+        <div
+          key={i}
+          className={`animate-pulse rounded bg-surface-3/70 ${i === 0 ? 'h-3.5' : 'h-3'}`}
+          style={{ width: w }}
+        />
+      ))}
+    </div>
+  )
+}
+
 export function PlayerPage() {
-  const { channels, ensureEpg, load } = useChannels()
+  const channels = useChannels((s) => s.channels)
+  const ensureEpg = useChannels((s) => s.ensureEpg)
+  const load = useChannels((s) => s.load)
+  const epgMap = useChannels((s) => s.epgByChannelDate)
+  const epgSettled = useChannels((s) => s.epgSettled)
   const currentChannelId = usePlayer((s) => s.currentChannelId)
   const setChannel = usePlayer((s) => s.setChannel)
   const [nowTs, setNowTs] = useState(Date.now())
@@ -29,10 +48,11 @@ export function PlayerPage() {
 
   const channel = channels.find((c) => c.id === currentChannelId)
 
-  const day = useMemo(
-    () => (channel ? ensureEpg(channel, new Date()) : undefined),
-    [channel, ensureEpg, nowTs],
-  )
+  // подписка на epgMap обязательна: иначе программа, пришедшая из сети,
+  // не отрисуется до следующего тика таймера (выглядело как «долго грузится»)
+  const epgKey = channel ? epgKeyFor(channel.id, new Date()) : ''
+  const day = channel ? (epgMap.get(epgKey) ?? ensureEpg(channel, new Date())) : undefined
+  const epgPending = Boolean(channel) && !day && !epgSettled.has(epgKey)
 
   const now = day?.programmes.find((p) => p.start <= nowTs && p.stop > nowTs)
   const next = day?.programmes.find((p) => p.start > nowTs)
@@ -82,7 +102,7 @@ export function PlayerPage() {
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold text-ink-1">{channel.name}</span>
               <span className="block truncate text-xs text-ink-3">
-                {now ? `${fmtTime(now.start)} ${now.title}` : 'Каналы'}
+                {now ? `${fmtTime(now.start)} ${now.title}` : epgPending ? 'Загрузка программы…' : 'Каналы'}
               </span>
             </span>
             <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 fill-none stroke-ink-3" strokeWidth="2">
@@ -102,13 +122,25 @@ export function PlayerPage() {
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl bg-highlight p-4 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]">
             <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.12em] text-ink-2">Сейчас</p>
-            <p className="text-[13px] font-semibold text-ink-1">{now?.title ?? '—'}</p>
-            {now && <p className="mt-0.5 text-sm tabular-nums text-ink-3">{fmtTime(now.start)} – {fmtTime(now.stop)}</p>}
+            {epgPending ? (
+              <PendingLines widths={['62%', '38%']} />
+            ) : (
+              <>
+                <p className="text-[13px] font-semibold text-ink-1">{now?.title ?? '—'}</p>
+                {now && <p className="mt-0.5 text-sm tabular-nums text-ink-3">{fmtTime(now.start)} – {fmtTime(now.stop)}</p>}
+              </>
+            )}
           </div>
           <div className="rounded-xl bg-surface-1 p-4 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]">
             <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.12em] text-ink-3">Далее</p>
-            <p className="text-[13px] font-semibold text-ink-1">{next?.title ?? '—'}</p>
-            {next && <p className="mt-0.5 text-sm tabular-nums text-ink-3">{fmtTime(next.start)} – {fmtTime(next.stop)}</p>}
+            {epgPending ? (
+              <PendingLines widths={['54%', '34%']} />
+            ) : (
+              <>
+                <p className="text-[13px] font-semibold text-ink-1">{next?.title ?? '—'}</p>
+                {next && <p className="mt-0.5 text-sm tabular-nums text-ink-3">{fmtTime(next.start)} – {fmtTime(next.stop)}</p>}
+              </>
+            )}
           </div>
         </div>
 
@@ -122,6 +154,19 @@ export function PlayerPage() {
             </span>
           </h2>
           <div className="overflow-hidden rounded-xl bg-surface-1 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]">
+            {epgPending && (
+              <div className="space-y-3 px-4 py-3">
+                {[68, 54, 61, 47].map((w, i) => (
+                  <div key={i} className="flex items-center gap-4">
+                    <span className="h-3 w-10 shrink-0 animate-pulse rounded bg-surface-3/70" />
+                    <span className="h-3 animate-pulse rounded bg-surface-2" style={{ width: `${w}%` }} />
+                  </div>
+                ))}
+              </div>
+            )}
+            {!epgPending && !restOfDay.length && (
+              <p className="px-4 py-6 text-center text-sm text-ink-3">Программа недоступна</p>
+            )}
             {restOfDay.map((p, i) => (
               <div
                 key={p.id}

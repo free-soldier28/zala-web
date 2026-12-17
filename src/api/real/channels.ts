@@ -118,8 +118,28 @@ export function mapOttChannel(c: OttChannel, index: number, subjectNameById?: Ma
   }
 }
 
+/**
+ * Один и тот же список запрашивают и getChannels(), и getCategories().
+ * Держим общий промис: 328 КБ JSON скачиваются один раз, а не дважды.
+ */
+let channelsPromise: Promise<Channel[]> | null = null
+
+export function fetchOttChannels(): Promise<Channel[]> {
+  if (!channelsPromise) {
+    channelsPromise = loadOttChannels().catch((e: unknown) => {
+      channelsPromise = null // ошибку не кэшируем — следующая попытка пойдёт в сеть
+      throw e
+    })
+  }
+  return channelsPromise
+}
+
+export function resetOttChannelsCache(): void {
+  channelsPromise = null
+}
+
 /** Загружает каналы из публичных пакетов, дедуплицирует по имени. */
-export async function fetchOttChannels(signal?: AbortSignal): Promise<Channel[]> {
+async function loadOttChannels(signal?: AbortSignal): Promise<Channel[]> {
   const results: Channel[] = []
   const seen = new Set<string>()
   let lastErr: unknown = null
