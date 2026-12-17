@@ -54,6 +54,14 @@ export function epgDayKey(d: Date): string {
 /** Запоминаем локацию, по которой EPG реально отвечает, чтобы не долбить все подряд. */
 let workingLoc: string | null = null
 
+/** Уникальные локации: в PACKAGES они повторяются, а нам нужен один запрос на локацию. */
+const LOCS = [...new Set(PACKAGES.map((p) => p.loc))]
+
+/** Сначала «своя» рабочая локация, затем остальные (без дублей). */
+function candidateLocs(): string[] {
+  return workingLoc ? [workingLoc, ...LOCS.filter((l) => l !== workingLoc)] : LOCS
+}
+
 /**
  * Публичный EPG OTT: EPG/get_by_Chnnl?channelId=<bcid>&startUnixDt=<unix>
  * Дает окно передач от заданного момента.
@@ -62,11 +70,7 @@ export async function fetchOttEpg(channel: Channel, date: Date, signal?: AbortSi
   const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
   const startUnix = Math.floor(dayStart / 1000)
 
-  const locs = workingLoc
-    ? [workingLoc, ...PACKAGES.map((p) => p.loc).filter((l) => l !== workingLoc)]
-    : PACKAGES.map((p) => p.loc)
-
-  for (const loc of locs) {
+  for (const loc of candidateLocs()) {
     try {
       const url = `${OTT}/CacheClientJson/json/EPG/get_by_Chnnl?channelId=${encodeURIComponent(channel.id)}&locationId=${loc}&startUnixDt=${startUnix}&from=0&to=9999&lang=RUS`
       const res = await fetch(url, { signal, credentials: 'omit' })
@@ -80,14 +84,14 @@ export async function fetchOttEpg(channel: Channel, date: Date, signal?: AbortSi
         .filter((p) => p.stop > dayStart)
         .sort((a, b) => a.start - b.start)
 
-      workingLoc = loc
       if (programmes.length) {
+        workingLoc = loc
         const d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
         return { channelId: channel.id, dateStart: d.getTime(), programmes }
       }
-      return null
+      // пусто — возможно, в этой локации канала нет: пробуем следующую
     } catch {
-      // пробуем следующую локацию только при ошибке сети
+      // ошибка сети — пробуем следующую локацию
     }
   }
   return null

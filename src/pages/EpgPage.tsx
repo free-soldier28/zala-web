@@ -16,9 +16,11 @@ export function EpgPage() {
   const ensureEpg = useChannels((s) => s.ensureEpg)
   const load = useChannels((s) => s.load)
   const setChannel = usePlayer((s) => s.setChannel)
+  const currentChannelId = usePlayer((s) => s.currentChannelId)
   const [dayOffset, setDayOffset] = useState(0)
   const [nowTs, setNowTs] = useState(Date.now())
   const scrollRef = useRef<HTMLDivElement>(null)
+  const rowsRef = useRef<HTMLDivElement>(null)
   const nowLineRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => { void load() }, [load])
@@ -43,33 +45,78 @@ export function EpgPage() {
   const dayStart = date.getTime()
   const isToday = dayOffset === 0
 
-  // программная сетка: строки читают уже загруженный EPG из стора,
-  // а фоновая очередь ниже постепенно его наполняет.
+  // программная сетка: строки читают уже загруженный EPG из стора
   const epgMap = useChannels((s) => s.epgByChannelDate)
+  const epgSettled = useChannels((s) => s.epgSettled)
   const rows = useMemo(
     () =>
-      channels.map((ch) => ({
-        channel: ch,
-        programmes: epgMap.get(epgKeyFor(ch.id, date))?.programmes ?? [],
-      })),
-    [channels, date, epgMap],
+      channels.map((ch) => {
+        const key = epgKeyFor(ch.id, date)
+        const day = epgMap.get(key)
+        return {
+          channel: ch,
+          programmes: day?.programmes ?? [],
+          // строка ещё не грузилась — покажем заглушку вместо пустоты
+          pending: !day && !epgSettled.has(key),
+        }
+      }),
+    [channels, date, epgMap, epgSettled],
   )
 
-  // фоновая дозагрузка EPG (по 4 параллельно)
+  // --- подгрузка программы только для видимых строк + текущего канала ---
+  const visibleIds = useRef(new Set<string>())
+  const [visibleTick, setVisibleTick] = useState(0)
+
+  useEffect(() => {
+    const root = scrollRef.current
+    const nodes = rowsRef.current?.querySelectorAll<HTMLElement>('[data-channel-id]')
+    if (!root || !nodes?.length) return
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        let changed = false
+        for (const entry of entries) {
+          const id = (entry.target as HTMLElement).dataset.channelId
+          if (!id) continue
+          if (entry.isIntersecting) {
+            if (!visibleIds.current.has(id)) { visibleIds.current.add(id); changed = true }
+          } else if (visibleIds.current.delete(id)) {
+            changed = true
+          }
+        }
+        if (changed) setVisibleTick((v) => v + 1)
+      },
+      // запас в экран вниз/вверх, чтобы скролл не упирался в пустые строки
+      { root, rootMargin: '360px 0px' },
+    )
+
+    nodes.forEach((node) => io.observe(node))
+    return () => io.disconnect()
+  }, [channels])
+
   useEffect(() => {
     if (!channels.length) return
+    const ids = [...visibleIds.current]
+    // текущий канал — в приоритете и даже если он за пределами экрана
+    if (currentChannelId && !ids.includes(currentChannelId)) ids.unshift(currentChannelId)
+    if (!ids.length) return
+
+    const byId = new Map(channels.map((c) => [c.id, c]))
     let cancelled = false
     let index = 0
-    const workers = Array.from({ length: 4 }, async () => {
-      while (!cancelled && index < channels.length) {
-        const ch = channels[index++]
-        try { ensureEpg(ch, date) } catch { /* канал без EPG */ }
-        await new Promise((r) => setTimeout(r, 60))
+
+    const worker = async () => {
+      while (!cancelled && index < ids.length) {
+        const ch = byId.get(ids[index++])
+        if (ch) ensureEpg(ch, date)
+        await new Promise((r) => setTimeout(r, 50))
       }
-    })
-    void Promise.all(workers)
+    }
+    void worker()
+    void worker()
+
     return () => { cancelled = true }
-  }, [channels, date, ensureEpg])
+  }, [visibleTick, channels, date, currentChannelId, ensureEpg])
 
   // автоскролл к «сейчас»
   useEffect(() => {
@@ -127,54 +174,60 @@ export function EpgPage() {
               ))}
             </div>
 
-            {rows.map(({ channel, programmes }) => (
-              <div key={channel.id} className="flex border-b border-surface-2 last:border-0">
-                {/* колонка канала */}
-                <div className="sticky left-0 z-10 flex shrink-0 items-center gap-2 border-r border-surface-2 bg-surface-1 px-2 py-2 shadow-[2px_0_8px_rgba(0,0,0,0.35)] sm:gap-3 sm:px-3" style={{ width: colW }}>
-                  <ChannelLogo channel={channel} size="sm" />
-                  <div className="min-w-0">
-                    <p className="truncate text-sm text-ink-1">{channel.name}</p>
-                    <p className="text-[11px] text-ink-3">{channel.genre}</p>
+            {/* строки каналов — relative: линия «сейчас» живёт внутри сетки, а не на всю страницу */}
+            <div ref={rowsRef} className="relative">
+              {rows.map(({ channel, programmes, pending }) => (
+                <div key={channel.id} data-channel-id={channel.id} className="flex border-b border-surface-2 last:border-0">
+                  {/* колонка канала */}
+                  <div className="sticky left-0 z-10 flex shrink-0 items-center gap-2 border-r border-surface-2 bg-surface-1 px-2 py-2 shadow-[2px_0_8px_rgba(0,0,0,0.35)] sm:gap-3 sm:px-3" style={{ width: colW }}>
+                    <ChannelLogo channel={channel} size="sm" />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm text-ink-1">{channel.name}</p>
+                      <p className="text-[11px] text-ink-3">{channel.genre}</p>
+                    </div>
+                  </div>
+
+                  {/* лента передач */}
+                  <div className="relative flex h-14 shrink-0" style={{ width: 24 * HOUR_PX }}>
+                    {pending && (
+                      <div className="absolute inset-x-2 top-1.5 bottom-1.5 animate-pulse rounded-lg bg-surface-2/50" />
+                    )}
+                    {programmes.map((p: Programme) => {
+                      const left = ((p.start - dayStart) / 3_600_000) * HOUR_PX
+                      const width = ((p.stop - p.start) / 3_600_000) * HOUR_PX
+                      if (p.stop <= dayStart) return null
+                      const isNow = p.start <= nowTs && p.stop > nowTs
+                      const widthOf = Math.max(width, 40)
+                      return (
+                        <button
+                          key={p.id}
+                          onClick={() => setChannel(channel.id)}
+                          style={{ left: Math.max(0, left) + 1, width: widthOf - 2 }}
+                          className={`absolute top-1.5 bottom-1.5 truncate rounded-lg px-2.5 text-left text-xs transition ${
+                            isNow
+                              ? 'bg-surface-2 font-semibold text-ink-1 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]'
+                              : 'bg-surface-2/70 text-ink-2 hover:bg-surface-2 hover:text-ink-1'
+                          }`}
+                          title={`${fmtTime(p.start)}–${fmtTime(p.stop)} ${p.title}`}
+                        >
+                          <span className="mr-1.5 tabular-nums opacity-60">{fmtTime(p.start)}</span>
+                          {p.title}
+                        </button>
+                      )
+                    })}
                   </div>
                 </div>
+              ))}
 
-                {/* лента передач */}
-                <div className="relative flex h-14 shrink-0" style={{ width: 24 * HOUR_PX }}>
-                  {programmes.map((p: Programme) => {
-                    const left = ((p.start - dayStart) / 3_600_000) * HOUR_PX
-                    const width = ((p.stop - p.start) / 3_600_000) * HOUR_PX
-                    if (p.stop <= dayStart) return null
-                    const isNow = p.start <= nowTs && p.stop > nowTs
-                    const widthOf = Math.max(width, 40)
-                    return (
-                      <button
-                        key={p.id}
-                        onClick={() => setChannel(channel.id)}
-                        style={{ left: Math.max(0, left) + 1, width: widthOf - 2 }}
-                        className={`absolute top-1.5 bottom-1.5 truncate rounded-lg px-2.5 text-left text-xs transition ${
-                          isNow
-                            ? 'bg-surface-2 font-semibold text-ink-1 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]'
-                            : 'bg-surface-2/70 text-ink-2 hover:bg-surface-2 hover:text-ink-1'
-                        }`}
-                        title={`${fmtTime(p.start)}–${fmtTime(p.stop)} ${p.title}`}
-                      >
-                        <span className="mr-1.5 tabular-nums opacity-60">{fmtTime(p.start)}</span>
-                        {p.title}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            ))}
-
-            {/* индикатор «сейчас» — единственный цветной элемент */}
-            {isToday && (
-              <div
-                ref={nowLineRef}
-                className="pointer-events-none absolute inset-y-0 z-30 w-[1.5px] bg-live shadow-[0_0_8px_rgba(229,96,79,0.5)]"
-                style={{ left: colW + ((nowTs - dayStart) / 3_600_000) * HOUR_PX }}
-              />
-            )}
+              {/* индикатор «сейчас» — единственный цветной элемент, внутри сетки */}
+              {isToday && (
+                <div
+                  ref={nowLineRef}
+                  className="pointer-events-none absolute inset-y-0 z-[5] w-[1.5px] bg-live shadow-[0_0_8px_rgba(229,96,79,0.5)]"
+                  style={{ left: colW + ((nowTs - dayStart) / 3_600_000) * HOUR_PX }}
+                />
+              )}
+            </div>
           </div>
         </div>
       </div>
