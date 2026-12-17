@@ -1,14 +1,18 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { filteredChannels, useChannels } from '../../store/channels'
 import { useFavorites } from '../../store/favorites'
 import { usePlayer } from '../../store/player'
 import { ChannelCard } from './ChannelCard'
+
+/** Категории, которые всегда видны в первом ряду. */
+const PRIMARY_CATS = ['Все', 'Избранное', 'HD']
 
 export function ChannelPanel() {
   const channelsState = useChannels()
   const favorites = useFavorites((s) => s.ids)
   const currentChannelId = usePlayer((s) => s.currentChannelId)
   const listRef = useRef<HTMLDivElement>(null)
+  const [expanded, setExpanded] = useState(false)
 
   useEffect(() => { void channelsState.load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -34,20 +38,35 @@ export function ChannelPanel() {
         className="mb-3 w-full rounded-xl border border-surface-3 bg-surface px-4 py-2.5 text-sm text-ink-1 placeholder-ink-3 outline-none transition focus:border-surface-3 focus:bg-surface-1"
       />
 
-      <div className="mb-3 flex flex-wrap gap-1.5">
-        {channelsState.categories.map((cat) => (
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        {channelsState.categories
+          .filter((cat) => expanded || PRIMARY_CATS.includes(cat) || cat === channelsState.activeCategory)
+          .map((cat) => (
+            <button
+              key={cat}
+              onClick={() => channelsState.setActiveCategory(cat)}
+              className={`rounded-full border px-3 py-1.5 text-xs transition ${
+                channelsState.activeCategory === cat
+                  ? 'border-surface-3 bg-surface-2 font-semibold text-ink-1'
+                  : 'border-surface-3/60 bg-surface-1 text-ink-2 hover:bg-surface-2 hover:text-ink-1'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+
+        {channelsState.categories.length > PRIMARY_CATS.length && (
           <button
-            key={cat}
-            onClick={() => channelsState.setActiveCategory(cat)}
-            className={`rounded-full border px-3 py-1.5 text-xs transition ${
-              channelsState.activeCategory === cat
-                ? 'border-surface-3 bg-surface-2 font-semibold text-ink-1'
-                : 'border-surface-3/60 bg-surface-1 text-ink-2 hover:bg-surface-2 hover:text-ink-1'
-            }`}
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            className="flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs text-ink-3 transition hover:bg-surface-2 hover:text-ink-1"
           >
-            {cat}
+            {expanded ? 'Свернуть' : 'Ещё'}
+            <svg viewBox="0 0 24 24" className={`h-3.5 w-3.5 fill-none stroke-current transition-transform ${expanded ? 'rotate-180' : ''}`} strokeWidth="2.2">
+              <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </button>
-        ))}
+        )}
       </div>
 
       <div ref={listRef} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1">
