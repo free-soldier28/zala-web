@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { useChannels } from '../store/channels'
 
 export type Route = 'player' | 'epg'
 
@@ -16,6 +17,9 @@ export function useHashRoute(): [Route, (r: Route) => void] {
 
 export function MainLayout({ route, navigate, children }: { route: Route; navigate: (r: Route) => void; children: ReactNode }) {
   const [dark, setDark] = useState(() => localStorage.getItem('zala-web.theme') !== 'light')
+  const mode = useChannels((s) => s.mode)
+  const actualSource = useChannels((s) => s.actualSource)
+  const toggleMode = useChannels((s) => s.toggleMode)
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
@@ -57,12 +61,25 @@ export function MainLayout({ route, navigate, children }: { route: Route; naviga
           ))}
         </nav>
 
+        {/* Переключатель источника данных: демо ⇄ реальный OTT API Зала */}
+        <button
+          onClick={() => { void toggleMode() }}
+          title={mode === 'real' ? 'Реальные каналы ZALA (OTT API)' : 'Демо-режим на моках'}
+          className={`ml-auto flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition ${
+            mode === 'real'
+              ? 'border-surface-3 bg-surface-2 text-ink-1'
+              : 'border-surface-3/60 text-ink-3 hover:text-ink-1'
+          }`}
+        >
+          <span className={`h-1.5 w-1.5 rounded-full ${mode === 'real' && actualSource === 'real' ? 'bg-live' : 'bg-ink-3'}`} />
+          {mode === 'real' ? (actualSource === 'real' ? 'ZALA · live' : 'ZALA · недоступно') : 'Демо'}
+        </button>
+
         <button
           onClick={() => setDark(!dark)}
-          className="ml-auto rounded-lg p-2 text-ink-3 transition hover:bg-surface-2 hover:text-ink-1"
+          className="rounded-lg p-2 text-ink-3 transition hover:bg-surface-2 hover:text-ink-1"
           aria-label="Переключить тему"
-        >
-          {dark ? (
+        >          {dark ? (
             <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" fill="none" /></svg>
           ) : (
             <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M12.3 2a10 10 0 1 0 9.7 12.3A8 8 0 0 1 12.3 2z" /></svg>

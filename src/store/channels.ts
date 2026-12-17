@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { api, type Channel, type EpgDay } from '../api'
+import { api, getApiMode, setApiMode, type ApiMode, type Channel, type EpgDay } from '../api'
 
 interface ChannelsState {
   channels: Channel[]
@@ -7,8 +7,13 @@ interface ChannelsState {
   activeCategory: string
   search: string
   loading: boolean
+  mode: ApiMode
+  /** откуда фактически пришли каналы */
+  actualSource: 'mock' | 'real' | null
   epgByChannelDate: Map<string, EpgDay>
   load(): Promise<void>
+  reload(): Promise<void>
+  toggleMode(): Promise<void>
   setActiveCategory(cat: string): void
   setSearch(q: string): void
   /** Возвращает EPG канала на дату; подгружает, если ещё нет. */
@@ -24,13 +29,38 @@ export const useChannels = create<ChannelsState>((set, get) => ({
   activeCategory: 'Все',
   search: '',
   loading: false,
+  mode: getApiMode(),
+  actualSource: null,
   epgByChannelDate: new Map(),
 
   async load() {
     if (get().loading || get().channels.length) return
     set({ loading: true })
     const [channels, categories] = await Promise.all([api.getChannels(), api.getCategories()])
-    set({ channels, categories, loading: false })
+    set({
+      channels,
+      categories,
+      loading: false,
+      actualSource: channels[0]?.source ?? 'mock',
+    })
+  },
+
+  async reload() {
+    set({ loading: true, channels: [], categories: [], epgByChannelDate: new Map() })
+    const [channels, categories] = await Promise.all([api.getChannels(), api.getCategories()])
+    set({
+      channels,
+      categories,
+      loading: false,
+      actualSource: channels[0]?.source ?? 'mock',
+    })
+  },
+
+  async toggleMode() {
+    const next: ApiMode = get().mode === 'real' ? 'mock' : 'real'
+    setApiMode(next)
+    set({ mode: next })
+    await get().reload()
   },
 
   setActiveCategory(cat) { set({ activeCategory: cat }) },

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { Channel } from '../../api'
 
 /** Нейтральные аватары каналов: один «материал», лёгкие тональные отличия. */
@@ -13,7 +14,23 @@ const AVATAR_TONES = [
 
 export function ChannelLogo({ channel, size = 'md' }: { channel: Channel; size?: 'sm' | 'md' | 'lg' }) {
   const sizeCls = size === 'sm' ? 'h-9 w-9 text-sm' : size === 'lg' ? 'h-14 w-14 text-xl' : 'h-11 w-11 text-base'
-  const [from, to] = AVATAR_TONES[Number(channel.id.replace(/\D/g, '')) % AVATAR_TONES.length]
+  const [failed, setFailed] = useState(false)
+  const [from, to] = AVATAR_TONES[Number(channel.id.replace(/\D/g, '')) % AVATAR_TONES.length || 0]
+
+  if (channel.logoUrl && !failed) {
+    return (
+      <span className={`${sizeCls} grid shrink-0 place-items-center overflow-hidden rounded-xl bg-white/5`}>
+        <img
+          src={channel.logoUrl}
+          alt={channel.name}
+          loading="lazy"
+          className="h-full w-full object-contain p-1"
+          onError={() => setFailed(true)}
+        />
+      </span>
+    )
+  }
+
   return (
     <div
       className={`grid ${sizeCls} shrink-0 place-items-center rounded-xl font-bold text-ink-2`}
@@ -23,4 +40,3 @@ export function ChannelLogo({ channel, size = 'md' }: { channel: Channel; size?:
     </div>
   )
 }
-

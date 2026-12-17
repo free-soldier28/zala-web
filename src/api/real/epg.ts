@@ -1,0 +1,87 @@
+import type { Channel, EpgDay, Programme } from '../types'
+import { OTT, PACKAGES } from './channels'
+
+interface OttEpgItem {
+  sdate?: string
+  fdate?: string
+  c_id?: string
+  id?: string
+  eid?: string
+  name?: string
+  desc?: string
+  discr?: string
+  genre?: string
+  al?: string
+  alSort?: string
+  isHD?: string | number
+}
+
+export interface OttEpgResponse {
+  code?: number
+  epg_list?: OttEpgItem[]
+}
+
+function toMs(sec: string | undefined): number {
+  if (!sec) return 0
+  const n = Number(sec)
+  return Number.isFinite(n) && n > 0 ? n * 1000 : 0
+}
+
+function mapEpgItem(item: OttEpgItem, channelId: string): Programme | null {
+  const title = (item.name ?? '').trim()
+  if (!title) return null
+  const start = toMs(item.sdate)
+  const stop = toMs(item.fdate)
+  if (!start || !stop || stop <= start) return null
+  return {
+    id: item.id || item.eid || `${channelId}-${start}`,
+    channelId,
+    title,
+    genre: 'Общие',
+    start,
+    stop,
+    description: (item.desc ?? '').trim() || undefined,
+  }
+}
+
+export function epgDayKey(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}${m}${day}`
+}
+
+/**
+ * Публичный EPG OTT: EPG/get_by_Chnnl?channelId=<bcid>&startUnixDt=<unix>
+ * Дает окно передач от заданного момента (сортировка по sdate).
+ */
+export async function fetchOttEpg(channel: Channel, date: Date, signal?: AbortSignal): Promise<EpgDay | null> {
+  // начало локальных суток запрошенной даты
+  const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+  const startUnix = Math.floor(dayStart / 1000)
+
+  for (const { loc } of PACKAGES) {
+    try {
+      const url = `${OTT}/CacheClientJson/json/EPG/get_by_Chnnl?channelId=${encodeURIComponent(channel.id)}&locationId=${loc}&startUnixDt=${startUnix}&from=0&to=9999&lang=RUS`
+      const res = await fetch(url, { signal, credentials: 'omit' })
+      if (!res.ok) continue
+      const json = (await res.json()) as OttEpgResponse
+      const list = Array.isArray(json.epg_list) ? json.epg_list : []
+
+      const programmes = list
+        .map((it) => mapEpgItem(it, channel.id))
+        .filter((p): p is Programme => p !== null)
+        .filter((p) => p.stop > dayStart) // отсекаем вчерашнее
+        .sort((a, b) => a.start - b.start)
+
+      if (programmes.length) {
+        const d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+        return { channelId: channel.id, dateStart: d.getTime(), programmes }
+      }
+      // пустой ответ — возможно, эта локация не знает канал; пробуем следующую
+    } catch {
+      // следующая локация
+    }
+  }
+  return null
+}

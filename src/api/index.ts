@@ -1,6 +1,8 @@
 import type { Channel, EpgDay } from './types'
 import { mockChannels, mockCategories } from './mock/channels'
 import { getEpgDayByChannel, getEpgRange } from './mock/epg'
+import { fetchOttChannels } from './real/channels'
+import { fetchOttEpg } from './real/epg'
 
 export interface IZalaApi {
   getChannels(): Promise<Channel[]>
@@ -9,6 +11,24 @@ export interface IZalaApi {
   getEpgForDay(channel: Channel, date: Date): Promise<EpgDay>
   /** Программа на несколько дней для нескольких каналов (для EPG-сетки). */
   getEpgRange(channels: Channel[], startDate: Date, days: number): Promise<EpgDay[]>
+}
+
+export type ApiMode = 'mock' | 'real'
+
+const MODE_KEY = 'zala-web.mode'
+
+export function getApiMode(): ApiMode {
+  const env = (import.meta as { env?: Record<string, string> }).env?.VITE_API_MODE
+  if (env === 'real' || env === 'mock') return env
+  try {
+    return localStorage.getItem(MODE_KEY) === 'real' ? 'real' : 'mock'
+  } catch {
+    return 'mock'
+  }
+}
+
+export function setApiMode(mode: ApiMode): void {
+  try { localStorage.setItem(MODE_KEY, mode) } catch { /* приватный режим */ }
 }
 
 /** Мок-адаптер: демо-каналы, детерминированный EPG, публичные HLS-потоки. */
@@ -27,10 +47,59 @@ const mockApi: IZalaApi = {
   },
 }
 
-/**
- * Выбор адаптера: VITE_API_MODE=real подключит backend-прокси к порталу ZALA
- * (этап 2). Пока всегда mock.
- */
-export const api: IZalaApi = mockApi
+/** Реальный адаптер: публичный OTT API Зала (fe.svc.ott.zala.by). */
+const realApi: IZalaApi = {
+  async getChannels() {
+    const channels = await fetchOttChannels()
+    return channels
+  },
+  async getCategories() {
+    // категории появятся после анализа subjects; пока плоский список
+    return ['Все', 'HD']
+  },
+  async getEpgForDay(channel, date) {
+    if (channel.source === 'real') {
+      const day = await fetchOttEpg(channel, date)
+      if (day) return day
+    }
+    // без EPG — пустые сутки (не подменяем демо-передачами реальные каналы)
+    const d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+    return { channelId: channel.id, dateStart: d.getTime(), programmes: [] }
+  },
+  async getEpgRange(channels, startDate, days) {
+    const out: EpgDay[] = []
+    for (let i = 0; i < days; i++) {
+      const d = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + i)
+      for (const ch of channels) {
+        out.push(await realApi.getEpgForDay(ch, d))
+      }
+    }
+    return out
+  },
+}
+
+/** Адаптер с фолбэком на мок, если реальный API недоступен. */
+export const api: IZalaApi = {
+  async getChannels() {
+    if (getApiMode() === 'real') {
+      try {
+        const channels = await realApi.getChannels()
+        if (channels.length) return channels
+      } catch (e) {
+        console.warn('[ZALA] OTT API недоступен, показываем демо-каналы:', e)
+      }
+    }
+    return mockApi.getChannels()
+  },
+  getCategories() {
+    return getApiMode() === 'real' ? realApi.getCategories().catch(() => mockApi.getCategories()) : mockApi.getCategories()
+  },
+  getEpgForDay(channel, date) {
+    return getApiMode() === 'real' ? realApi.getEpgForDay(channel, date) : mockApi.getEpgForDay(channel, date)
+  },
+  getEpgRange(channels, startDate, days) {
+    return getApiMode() === 'real' ? realApi.getEpgRange(channels, startDate, days) : mockApi.getEpgRange(channels, startDate, days)
+  },
+}
 
 export type { Channel, Programme, EpgDay } from './types'

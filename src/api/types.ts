@@ -7,8 +7,12 @@ export interface Channel {
   hd: boolean
   /** hex без '#', для генерации логотипа-заглушки */
   colorSeed: string
-  /** только в моках: демо HLS-поток; в реальном API придёт с бэкенда */
+  /** HLS-поток канала */
   streamUrl: string
+  /** реальный логотип (если есть) */
+  logoUrl?: string
+  /** откуда канал: мок или реальный API */
+  source?: 'mock' | 'real'
 }
 
 export interface Programme {
