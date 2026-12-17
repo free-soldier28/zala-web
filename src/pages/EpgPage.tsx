@@ -78,10 +78,20 @@ export function EpgPage() {
 
   const hours = Array.from({ length: 24 }, (_, i) => i)
 
+  // на мобильных колонка каналов уже, часы чуть компактнее
+  const [colW, setColW] = useState(220)
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 640px)')
+    const apply = () => setColW(mq.matches ? 220 : 128)
+    apply()
+    mq.addEventListener('change', apply)
+    return () => mq.removeEventListener('change', apply)
+  }, [])
+
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4">
-      {/* выбор дня */}
-      <div className="flex flex-wrap gap-1.5">
+    <div className="flex h-full min-h-0 flex-col gap-3 sm:gap-4">
+      {/* выбор дня — горизонтальный скролл на телефоне */}
+      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0"> 
         {Array.from({ length: DAYS }, (_, i) => {
           const d = new Date(baseDate)
           d.setDate(d.getDate() + i)
@@ -90,7 +100,7 @@ export function EpgPage() {
             <button
               key={i}
               onClick={() => setDayOffset(i)}
-              className={`rounded-full border px-3.5 py-1.5 text-xs transition ${
+              className={`shrink-0 rounded-full border px-3.5 py-2 text-xs transition sm:py-1.5 ${
                 dayOffset === i
                   ? 'border-surface-3 bg-surface-2 font-semibold text-ink-1'
                   : 'border-surface-3/60 bg-surface-1 text-ink-2 hover:bg-surface-2 hover:text-ink-1'
@@ -104,10 +114,10 @@ export function EpgPage() {
 
       <div className="min-h-0 flex-1 overflow-hidden rounded-xl bg-surface-1 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]">
         <div ref={scrollRef} className="h-full overflow-auto">
-          <div style={{ width: 220 + 24 * HOUR_PX + 40 }}>
+          <div style={{ width: colW + 24 * HOUR_PX + 40 }}>
             {/* шапка с часами */}
             <div className="sticky top-0 z-20 flex border-b border-surface-2 bg-surface-1">
-              <div className="sticky left-0 z-10 w-[220px] shrink-0 bg-surface-1 shadow-[2px_0_8px_rgba(0,0,0,0.35)]" />
+              <div className="sticky left-0 z-10 shrink-0 bg-surface-1 shadow-[2px_0_8px_rgba(0,0,0,0.35)]" style={{ width: colW }} />
               {hours.map((h) => (
                 <div key={h} style={{ width: HOUR_PX }} className="shrink-0 px-2 py-2.5 text-[11px] tabular-nums text-ink-3">
                   {String(h).padStart(2, '0')}:00
@@ -118,7 +128,7 @@ export function EpgPage() {
             {rows.map(({ channel, programmes }) => (
               <div key={channel.id} className="flex border-b border-surface-2 last:border-0">
                 {/* колонка канала */}
-                <div className="sticky left-0 z-10 flex w-[220px] shrink-0 items-center gap-3 border-r border-surface-2 bg-surface-1 px-3 py-2 shadow-[2px_0_8px_rgba(0,0,0,0.35)]">
+                <div className="sticky left-0 z-10 flex shrink-0 items-center gap-2 border-r border-surface-2 bg-surface-1 px-2 py-2 shadow-[2px_0_8px_rgba(0,0,0,0.35)] sm:gap-3 sm:px-3" style={{ width: colW }}>
                   <ChannelLogo channel={channel} size="sm" />
                   <div className="min-w-0">
                     <p className="truncate text-sm text-ink-1">{channel.name}</p>
@@ -160,7 +170,7 @@ export function EpgPage() {
               <div
                 ref={nowLineRef}
                 className="pointer-events-none absolute inset-y-0 z-30 w-[1.5px] bg-live shadow-[0_0_8px_rgba(229,96,79,0.5)]"
-                style={{ left: 220 + ((nowTs - dayStart) / 3_600_000) * HOUR_PX }}
+                style={{ left: colW + ((nowTs - dayStart) / 3_600_000) * HOUR_PX }}
               />
             )}
           </div>
