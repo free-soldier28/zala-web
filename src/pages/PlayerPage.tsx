@@ -46,7 +46,10 @@ export function PlayerPage() {
   useEffect(() => { void load() }, [load])
 
   useEffect(() => {
-    if (!currentChannelId && channels.length) setChannel(channels[0].id)
+    if (!channels.length) return
+    // сохранённый канал мог исчезнуть из списка (например, после выхода из демо-режима)
+    if (currentChannelId && channels.some((c) => c.id === currentChannelId)) return
+    setChannel(channels[0].id)
   }, [currentChannelId, channels, setChannel])
 
   const channel = channels.find((c) => c.id === currentChannelId)

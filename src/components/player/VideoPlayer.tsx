@@ -9,6 +9,23 @@ interface Props {
   forceLive?: boolean
 }
 
+const MUTE_KEY = 'zala-web.muted'
+
+/** Пользователь выключил звук в прошлый раз? */
+function loadMuted(): boolean {
+  try {
+    return localStorage.getItem(MUTE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function saveMuted(muted: boolean): void {
+  try {
+    localStorage.setItem(MUTE_KEY, muted ? '1' : '0')
+  } catch { /* приватный режим */ }
+}
+
 function fmt(sec: number): string {
   const s = Math.max(0, Math.floor(sec))
   const h = Math.floor(s / 3600)
@@ -24,9 +41,17 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
   const hideTimer = useRef<number | undefined>(undefined)
 
   const [playing, setPlaying] = useState(false)
-  // звук включён по умолчанию; если браузер заблокирует автоплей со звуком,
-  // покажем кнопку «Включить звук» и работаем в muted-режиме
-  const [muted, setMuted] = useState(false)
+  // звук: стартуем с тем состоянием, которое пользователь оставил в прошлый раз;
+  // если браузер заблокирует автоплей со звуком — покажем кнопку «Включить звук»
+  const [muted, setMuted] = useState(loadMuted)
+  const mutedRef = useRef(muted)
+  useEffect(() => { mutedRef.current = muted }, [muted])
+  /** mute, выбранный пользователем — его и запоминаем */
+  const setMutedByUser = useCallback((value: boolean) => {
+    mutedRef.current = value
+    setMuted(value)
+    saveMuted(value)
+  }, [])
   const [needUnmute, setNeedUnmute] = useState(false)
   const [volume, setVolume] = useState(0.8)
   const [duration, setDuration] = useState(0)
@@ -47,6 +72,7 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
 
     const attachNative = () => {
       video.src = src
+      video.muted = mutedRef.current
       setStatus('ready')
       void video.play().catch(() => setPlaying(false))
     }
@@ -61,9 +87,16 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
           hls.attachMedia(video)
           hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
             setStatus('ready')
+            // звук был выключен в прошлый раз — не навязываем его снова
+            if (mutedRef.current) {
+              video.muted = true
+              void video.play().catch(() => setPlaying(false))
+              return
+            }
             // пытаемся стартовать со звуком; при блокировке — muted + кнопка
             video.muted = false
             video.play().catch(() => {
+              // это не выбор пользователя, поэтому не сохраняем в настройках
               video.muted = true
               setMuted(true)
               setNeedUnmute(true)
@@ -136,11 +169,11 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
     if (!v) return
     if (v.paused) {
       // жест пользователя — можно включить звук, если он был заблокирован
-      if (needUnmute) { v.muted = false; setMuted(false); setNeedUnmute(false) }
+      if (needUnmute) { setMutedByUser(false); setNeedUnmute(false) }
       void v.play()
     }
     else v.pause()
-  }, [needUnmute])
+  }, [needUnmute, setMutedByUser])
 
   const toggleFullscreen = useCallback(() => {
     const el = containerRef.current
@@ -163,14 +196,14 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
         case 'Space': e.preventDefault(); togglePlay(); break
         case 'ArrowLeft': seekBy(-10); break
         case 'ArrowRight': seekBy(10); break
-        case 'KeyM': setMuted((m) => !m); break
+        case 'KeyM': setMutedByUser(!mutedRef.current); break
         case 'KeyF': toggleFullscreen(); break
       }
       showControls()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, seekBy, toggleFullscreen, showControls])
+  }, [togglePlay, seekBy, toggleFullscreen, showControls, setMutedByUser])
 
   return (
     <div
@@ -194,8 +227,8 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
           onClick={(e) => {
             e.stopPropagation()
             const v = videoRef.current
-            if (v) { v.muted = false; void v.play() }
-            setMuted(false)
+            if (v) void v.play()
+            setMutedByUser(false)
             setNeedUnmute(false)
           }}
           className="absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded-full bg-black/70 px-4 py-2 text-xs font-semibold text-white backdrop-blur transition hover:bg-black/85"
@@ -271,7 +304,7 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
               ? <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
               : <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M8 5v14l11-7z" /></svg>}
           </button>
-          <button onClick={() => setMuted(!muted)} className="rounded-lg p-1.5 hover:bg-white/10" aria-label="Звук">
+          <button onClick={() => setMutedByUser(!muted)} className="rounded-lg p-1.5 hover:bg-white/10" aria-label="Звук">
             {muted
               ? <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M16.5 12 20 8.5 18.5 7 15 10.5 11.5 7 10 8.5 13.5 12 10 15.5 11.5 17 15 13.5 18.5 17 20 15.5zM4 9v6h4l5 4V5L8 9z" /></svg>
               : <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M3 9v6h4l5 4V5L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z" /></svg>}
