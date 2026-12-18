@@ -58,6 +58,8 @@ const epgStamps = new Map<string, number>()
 function hydrateChannels(): CachedChannels | undefined {
   const cached = cacheRead<CachedChannels>(CH_CACHE, 7 * 24 * 60 * 60 * 1000)
   if (!cached || !Array.isArray(cached.channels) || !cached.channels.length) return undefined
+  // демо-каналы в кэш не пишем, но старые версии могли это сделать — игнорируем
+  if (cached.channels[0]?.source !== 'real') return undefined
   return { channels: cached.channels, categories: Array.isArray(cached.categories) ? cached.categories : [] }
 }
 
@@ -84,7 +86,10 @@ function scheduleEpgPersist(): void {
   if (persistTimer) return
   persistTimer = setTimeout(() => {
     persistTimer = null
-    const entries = [...useChannels.getState().epgByChannelDate.entries()]
+    const state = useChannels.getState()
+    // программу демо-каналов не храним: у них другие id и она мусорит в кэше
+    if (state.channels[0]?.source !== 'real') return
+    const entries = [...state.epgByChannelDate.entries()]
       .map(([key, day]) => [key, { at: epgStamps.get(key) ?? Date.now(), day }] as const)
       .sort((a, b) => b[1].at - a[1].at)
       .slice(0, EPG_CACHE_LIMIT)
@@ -122,12 +127,20 @@ export const useChannels = create<ChannelsState>((set, get) => {
       try {
         const [channels, categories] = await Promise.all([api.getChannels(), api.getCategories()])
         if (!channels.length) return
+
+        const incomingReal = channels[0]?.source === 'real'
+        const currentReal = get().channels[0]?.source === 'real'
+        // сеть подвела и пришёл демо-фолбэк: реальные каналы из кэша не затираем
+        if (!incomingReal && currentReal) return
+
         set({
           channels,
           categories,
           actualSource: channels[0]?.source ?? 'mock',
         })
-        cacheWrite(CH_CACHE, { channels, categories } satisfies CachedChannels)
+        // кэшируем только настоящие каналы: иначе разовый сбой сети
+        // залипает в localStorage и приложение открывается в демо-режиме
+        if (incomingReal) cacheWrite(CH_CACHE, { channels, categories } satisfies CachedChannels)
       } finally {
         set({ loading: false })
       }
