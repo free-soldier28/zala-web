@@ -1,14 +1,28 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import type Hls from 'hls.js'
+import type { Programme } from '../../api'
 import { castChannel, loadCast, type CastContext } from '../../cast'
 
 interface Props {
   src: string
   title: string
   subtitle?: string
-  /** канал всегда в прямом эфире: без промотки/прогресса */
+  /** канал всегда в прямом эфире: вместо промотки — архив (timeshift) */
   forceLive?: boolean
+  /** программа канала на сегодня: по ней строится перемотка по архиву */
+  programmes?: Programme[]
+  /** глубина архива канала в секундах */
+  archiveSeconds?: number
+  /** начать с этого момента (мс): «смотреть с начала» или клик по прошлой передаче */
+  startAt?: number | null
+  /** игрок вернулся к прямому эфиру */
+  onLive?: () => void
 }
+
+/** Глубина архива по умолчанию: у ZALA окно 48 часов. */
+const DEFAULT_ARCHIVE_SECONDS = 48 * 3600
+/** До этой величины отставания поток остаётся «прямым» (как в официальном плеере). */
+const MIN_LAG_SECONDS = 5
 
 /** Минимальный набор полей Remote Playback API (есть не во всех браузерах). */
 interface RemotePlaybackLike extends EventTarget {
@@ -47,11 +61,68 @@ function fmt(sec: number): string {
   return `${h > 0 ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(ss).padStart(2, '0')}`
 }
 
-export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) {
+function fmtClock(ts: number): string {
+  return new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+}
+
+/** Поток архива: тот же HLS-адрес + offset=-<секунды> (минус — назад от края эфира). */
+function archiveUrl(src: string, lagSec: number): string {
+  if (lagSec <= MIN_LAG_SECONDS) return src
+  return `${src}${src.includes('?') ? '&' : '?'}offset=-${Math.round(lagSec)}`
+}
+
+export function VideoPlayer({
+  src,
+  title,
+  subtitle,
+  forceLive = false,
+  programmes,
+  archiveSeconds,
+  startAt,
+  onLive,
+}: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const hlsRef = useRef<Hls | null>(null)
   const hideTimer = useRef<number | undefined>(undefined)
+
+  const archiveDepth = archiveSeconds ?? DEFAULT_ARCHIVE_SECONDS
+  // отставание от края эфира в секундах (0 = прямой эфир); пока смотрим архив,
+  // оно не меняется: и эфир, и точка воспроизведения идут с одинаковой скоростью
+  const [lagSec, setLagSec] = useState(0)
+  const lagRef = useRef(0)
+  useEffect(() => { lagRef.current = lagSec }, [lagSec])
+  // позиция в программе зависит от текущего времени — тикаем раз в секунду
+  const [clock, setClock] = useState(Date.now())
+
+  // тик нужен, только когда показываем шкалу программы
+  useEffect(() => {
+    if (!forceLive || !programmes?.length) return
+    const t = window.setInterval(() => setClock(Date.now()), 1000)
+    return () => window.clearInterval(t)
+  }, [forceLive, programmes])
+
+  // смена канала = возврат к прямому эфиру
+  const baseSrcRef = useRef(src)
+  useEffect(() => {
+    if (baseSrcRef.current === src) return
+    baseSrcRef.current = src
+    setLagSec(0)
+  }, [src])
+
+  const onLiveRef = useRef(onLive)
+  useEffect(() => { onLiveRef.current = onLive }, [onLive])
+
+  // «смотреть с начала»: применяем один раз и сразу очищаем запрос
+  useEffect(() => {
+    if (!startAt) return
+    const lag = Math.round((Date.now() - startAt) / 1000)
+    setLagSec(lag > MIN_LAG_SECONDS && lag <= archiveDepth ? lag : 0)
+    onLiveRef.current?.()
+  }, [startAt, archiveDepth])
+
+  /** Фактический адрес потока: прямой эфир или точка архива. */
+  const playSrc = archiveUrl(src, lagSec)
 
   const [playing, setPlaying] = useState(false)
   // звук: стартуем с тем состоянием, которое пользователь оставил в прошлый раз;
@@ -121,15 +192,15 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
   // переключили канал во время трансляции — отправляем приёмнику новый поток
   useEffect(() => {
     if (!castCtx || !casting) return
-    if (castedUrlRef.current === src) return
+    if (castedUrlRef.current === playSrc) return
     const session = castCtx.getCurrentSession()
     if (!session) return
-    castedUrlRef.current = src
+    castedUrlRef.current = playSrc
     void session.loadMedia({
-      media: { contentId: src, contentType: 'application/x-mpegURL', streamType: 'LIVE', metadata: { type: 0, title } },
+      media: { contentId: playSrc, contentType: 'application/x-mpegURL', streamType: 'LIVE', metadata: { type: 0, title } },
       autoplay: true,
     }).catch(() => { /* приёмник не принял поток — остаёмся на текущем */ })
-  }, [src, title, casting, castCtx])
+  }, [playSrc, title, casting, castCtx])
 
   // --- HLS attach ---
   // hls.js подгружается отдельным чанком: интерфейс и программа канала
@@ -142,7 +213,7 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
     let cancelled = false
 
     const attachNative = () => {
-      video.src = src
+      video.src = playSrc
       video.muted = mutedRef.current
       setStatus('ready')
       void video.play().catch(() => setPlaying(false))
@@ -154,7 +225,7 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
         if (HlsLib.isSupported()) {
           hls = new HlsLib({ lowLatencyMode: false })
           hlsRef.current = hls
-          hls.loadSource(src)
+          hls.loadSource(playSrc)
           hls.attachMedia(video)
           hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
             setStatus('ready')
@@ -175,7 +246,10 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
             })
           })
           hls.on(HlsLib.Events.ERROR, (_e, data) => {
-            if (data.fatal) setStatus('error')
+            if (!data.fatal) return
+            // точка архива недоступна (глубина меньше, запись стёрта) — возвращаемся в эфир
+            if (lagRef.current > 0) { setLagSec(0); onLiveRef.current?.(); return }
+            setStatus('error')
           })
         } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
           attachNative()
@@ -194,7 +268,7 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
       hls?.destroy()
       hlsRef.current = null
     }
-  }, [src])
+  }, [playSrc])
 
   // --- sync UI with video events ---
   useEffect(() => {
@@ -260,8 +334,8 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
     if (ctx) {
       if (!castCtx) setCastCtx(ctx)
       try {
-        await castChannel(ctx, src, title)
-        castedUrlRef.current = src
+        await castChannel(ctx, playSrc, title)
+        castedUrlRef.current = playSrc
         setCasting(true)
         videoRef.current?.pause()
         return
@@ -275,10 +349,10 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
     if (!v) return
 
     const nativeHls = v.canPlayType('application/vnd.apple.mpegurl') !== ''
-    if (nativeHls && v.currentSrc !== src) {
+    if (nativeHls && v.currentSrc !== playSrc) {
       hlsRef.current?.destroy()
       hlsRef.current = null
-      v.src = src
+      v.src = playSrc
       v.muted = mutedRef.current
       void v.play().catch(() => setPlaying(false))
     }
@@ -292,7 +366,7 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
       return
     }
     v.webkitShowPlaybackTargetPicker?.()
-  }, [castCtx, src, title])
+  }, [castCtx, playSrc, title])
 
   const seekBy = useCallback((delta: number) => {
     const v = videoRef.current
@@ -300,14 +374,44 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
     v.currentTime = Math.min(Math.max(0, v.currentTime + delta), v.duration)
   }, [])
 
+  // --- архив (timeshift): позиция считается от текущего времени минус отставание ---
+  const posTs = clock - lagSec * 1000
+  const archiveOn = forceLive && lagSec > 0
+  const prog = forceLive ? programmes?.find((p) => posTs >= p.start && posTs < p.stop) : undefined
+  const progPos = prog ? (posTs - prog.start) / 1000 : 0
+  const progLen = prog ? (prog.stop - prog.start) / 1000 : 0
+  // перетаскивание ползунка: применяем только когда его отпустили,
+  // иначе на каждом движении перезагружался бы поток
+  const [scrub, setScrub] = useState<number | null>(null)
+  const scrubRef = useRef<number | null>(null)
+
+  const seekTo = useCallback((targetTs: number) => {
+    const lag = Math.round((Date.now() - targetTs) / 1000)
+    const clamped = Math.min(archiveDepth, Math.max(0, lag))
+    setLagSec(clamped > MIN_LAG_SECONDS ? clamped : 0)
+    if (clamped <= MIN_LAG_SECONDS) onLiveRef.current?.()
+  }, [archiveDepth])
+
+  const stepArchive = useCallback((deltaSec: number) => {
+    seekTo(Date.now() - lagRef.current * 1000 + deltaSec * 1000)
+  }, [seekTo])
+
+  const commitScrub = useCallback(() => {
+    const value = scrubRef.current
+    scrubRef.current = null
+    setScrub(null)
+    if (value !== null && prog) seekTo(prog.start + value * 1000)
+  }, [prog, seekTo])
+
   // --- hotkeys ---
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       switch (e.code) {
         case 'Space': e.preventDefault(); togglePlay(); break
-        case 'ArrowLeft': seekBy(-10); break
-        case 'ArrowRight': seekBy(10); break
+        // в эфире стрелки перематывают архив, в записи (мок) — сам файл
+        case 'ArrowLeft': forceLive ? stepArchive(-60) : seekBy(-10); break
+        case 'ArrowRight': forceLive ? stepArchive(60) : seekBy(10); break
         case 'KeyM': applyMute(!mutedRef.current); break
         case 'KeyF': toggleFullscreen(); break
       }
@@ -315,7 +419,7 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, seekBy, toggleFullscreen, showControls, applyMute])
+  }, [togglePlay, seekBy, stepArchive, forceLive, toggleFullscreen, showControls, applyMute])
 
   return (
     <div
@@ -378,9 +482,15 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
         }`}
       >
         <div className="flex items-center gap-2.5">
-          {live && (
+          {/* цвет — только у прямого эфира; в архиве бейдж нейтральный */}
+          {live && !archiveOn && (
             <span className="rounded-md bg-live px-2 py-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-white shadow-[0_2px_10px_rgba(229,96,79,0.35)]">
               Live
+            </span>
+          )}
+          {archiveOn && (
+            <span className="whitespace-nowrap rounded-md bg-white/15 px-2 py-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-white backdrop-blur">
+              Архив · −{fmt(lagSec)}
             </span>
           )}
           {casting && (
@@ -390,7 +500,12 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
           )}
           <div>
             <p className="text-sm font-semibold text-white">{title}</p>
-            {subtitle && <p className="text-xs text-white/75">{subtitle}</p>}
+            {/* в архиве показываем передачу в точке воспроизведения, а не «сейчас» */}
+            {archiveOn && prog ? (
+              <p className="text-xs text-white/75">{fmtClock(prog.start)}–{fmtClock(prog.stop)} · {prog.title}</p>
+            ) : (
+              subtitle && <p className="text-xs text-white/75">{subtitle}</p>
+            )}
           </div>
         </div>
       </div>
@@ -416,6 +531,75 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
             className="mb-2 w-full accent-white"
           />
         )}
+
+        {/* Архив: шкала текущей передачи в точке воспроизведения */}
+        {forceLive && prog && (
+          <div className="mb-1.5">
+            <div className="mb-0.5 flex items-baseline justify-between gap-2 text-[11px] tabular-nums text-white/70">
+              <span>{fmtClock(prog.start)}</span>
+              <span className="min-w-0 flex-1 truncate text-center text-white/85">{prog.title}</span>
+              <span>{fmtClock(prog.stop)}</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={Math.max(1, progLen)}
+              step={1}
+              value={scrub ?? Math.min(progPos, progLen)}
+              onChange={(e) => {
+                const v = Number(e.target.value)
+                scrubRef.current = v
+                setScrub(v)
+              }}
+              onPointerUp={commitScrub}
+              onKeyUp={commitScrub}
+              onBlur={commitScrub}
+              className="w-full accent-white"
+              aria-label="Позиция в передаче"
+            />
+          </div>
+        )}
+
+        {forceLive && (
+          <div className="mb-1 flex items-center gap-1 text-white">
+            <button
+              onClick={() => prog && seekTo(prog.start)}
+              disabled={!prog}
+              className="rounded-lg p-1.5 transition hover:bg-white/10 disabled:opacity-40"
+              aria-label="С начала передачи"
+              title="С начала передачи"
+            >
+              <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" /></svg>
+            </button>
+            <button
+              onClick={() => stepArchive(-60)}
+              className="rounded-lg px-2 py-1 text-[11px] font-semibold tabular-nums transition hover:bg-white/10"
+              aria-label="Назад на 60 секунд"
+            >
+              −60
+            </button>
+            <button
+              onClick={() => stepArchive(60)}
+              className="rounded-lg px-2 py-1 text-[11px] font-semibold tabular-nums transition hover:bg-white/10"
+              aria-label="Вперёд на 60 секунд"
+            >
+              +60
+            </button>
+            <span className="ml-auto text-xs tabular-nums text-white/70">
+              {archiveOn ? `Архив · −${fmt(lagSec)}` : 'Прямой эфир'}
+            </span>
+            {archiveOn && (
+              <button
+                onClick={() => seekTo(Date.now())}
+                className="ml-2 rounded-md bg-white/15 px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition hover:bg-white/25"
+                aria-label="Вернуться к прямому эфиру"
+              >
+                В эфир
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="flex items-center gap-3 text-white">
           <button onClick={togglePlay} className="rounded-lg p-1.5 hover:bg-white/10" aria-label={playing ? 'Пауза' : 'Играть'}>
             {playing
@@ -433,10 +617,15 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
             className="w-24 accent-white"
             aria-label="Громкость"
           />
-          {/* на узких экранах подпись не нужна — место занимают кнопки */}
-          <span className="ml-auto hidden text-xs tabular-nums text-white/70 sm:inline">
-            {live ? 'Прямой эфир' : `${fmt(time)} / ${fmt(duration)}`}
-          </span>
+          {/* на узких экранах подпись не нужна — место занимают кнопки;
+              у эфирных каналов состояние пишется в строке архива выше */}
+          {forceLive ? (
+            <span className="ml-auto" />
+          ) : (
+            <span className="ml-auto hidden text-xs tabular-nums text-white/70 sm:inline">
+              {live ? 'Прямой эфир' : `${fmt(time)} / ${fmt(duration)}`}
+            </span>
+          )}
           {canCast && (
             <button
               onClick={castToDevice}

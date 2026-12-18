@@ -19,19 +19,20 @@ function saveChannel(id: string | null): void {
 
 interface PlayerState {
   currentChannelId: string | null
-  /** timestamp «точки просмотра» для архива: null = live */
-  timeshiftMs: number | null
-  setChannel(id: string | null): void
-  setTimeshift(ms: number | null): void
+  /** с какого момента начать воспроизведение (мс) — «смотреть с начала»;
+   *  null = прямой эфир */
+  timeshiftStart: number | null
+  setChannel(id: string | null, startAt?: number | null): void
+  setTimeshift(startAt: number | null): void
 }
 
 export const usePlayer = create<PlayerState>((set) => ({
   // канал переживает перезагрузку страницы
   currentChannelId: loadChannel(),
-  timeshiftMs: null,
-  setChannel: (id) => {
+  timeshiftStart: null,
+  setChannel: (id, startAt = null) => {
     saveChannel(id)
-    set({ currentChannelId: id, timeshiftMs: null })
+    set({ currentChannelId: id, timeshiftStart: startAt })
   },
-  setTimeshift: (ms) => set({ timeshiftMs: ms }),
+  setTimeshift: (startAt) => set({ timeshiftStart: startAt }),
 }))

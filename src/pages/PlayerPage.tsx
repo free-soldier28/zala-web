@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { epgKeyFor, useChannels } from '../store/channels'
 import { useFavorites } from '../store/favorites'
 import { usePlayer } from '../store/player'
@@ -34,6 +34,10 @@ export function PlayerPage() {
   const epgSettled = useChannels((s) => s.epgSettled)
   const currentChannelId = usePlayer((s) => s.currentChannelId)
   const setChannel = usePlayer((s) => s.setChannel)
+  const timeshiftStart = usePlayer((s) => s.timeshiftStart)
+  const setTimeshift = usePlayer((s) => s.setTimeshift)
+  // стабильная ссылка: плеер зовёт её при возврате в эфир
+  const clearTimeshift = useCallback(() => setTimeshift(null), [setTimeshift])
   const favorites = useFavorites((s) => s.ids)
   const toggleFavorite = useFavorites((s) => s.toggle)
   const [nowTs, setNowTs] = useState(Date.now())
@@ -141,6 +145,9 @@ export function PlayerPage() {
           title={channel.name}
           subtitle={now ? `${fmtTime(now.start)}–${fmtTime(now.stop)} · ${now.title}` : undefined}
           forceLive={channel.source === 'real'}
+          programmes={day?.programmes}
+          startAt={timeshiftStart}
+          onLive={clearTimeshift}
         />
 
         {/* Сейчас / Далее */}
@@ -165,6 +172,16 @@ export function PlayerPage() {
                   {now && <p className="mt-0.5 text-sm tabular-nums text-ink-3">{fmtTime(now.start)} – {fmtTime(now.stop)}</p>}
                   {now?.description && (
                     <p className="mt-1 line-clamp-2 text-xs leading-snug text-ink-2">{now.description}</p>
+                  )}
+                  {/* передача уже началась — можно включить с начала (архив) */}
+                  {now && channel.source === 'real' && nowTs - now.start > 60_000 && (
+                    <button
+                      onClick={() => setTimeshift(now.start)}
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink-1 shadow-[inset_0_0_0_1px_theme(colors.surface-3)] transition hover:bg-surface-3 active:scale-95"
+                    >
+                      <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" /></svg>
+                      С начала
+                    </button>
                   )}
                 </div>
               </div>

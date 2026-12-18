@@ -201,7 +201,13 @@ export function EpgPage() {
                       return (
                         <button
                           key={p.id}
-                          onClick={() => setChannel(channel.id)}
+                          // клик по уже прошедшей передаче — включаем её из архива
+                          onClick={() => {
+                            const fromArchive = p.stop <= Date.now()
+                            setChannel(channel.id, fromArchive ? p.start : null)
+                            // архив смотрим в плеере — ведём туда
+                            if (fromArchive) window.location.hash = '#/player'
+                          }}
                           style={{ left: Math.max(0, left) + 1, width: widthOf - 2 }}
                           className={`absolute top-1.5 bottom-1.5 truncate rounded-lg px-2.5 text-left text-xs transition ${
                             isNow
