@@ -1,16 +1,18 @@
-import { cacheRead, cacheWrite } from '../cache'
+import { cacheMigrate, cacheRead, cacheWrite } from '../cache'
+import { API_LANG, useLang } from '../../i18n'
 
 /**
  * Справочник жанров передач: в EPG приходит только id (`genre: "203704074"`),
  * название нужно искать здесь. Полный список — 7,5 тыс. строк, но по сети
  * это ~240 КБ gzip, поэтому грузим один раз и храним в localStorage.
  */
-const GENRE_CACHE = 'genres.v1'
 const GENRE_TTL = 7 * 24 * 60 * 60 * 1000
+const GENRE_CACHE = 'genres.v1'
 
 export const OTT_ORIGIN = 'https://fe.svc.ott.zala.by'
 
-let genresPromise: Promise<Map<string, string>> | null = null
+// названия жанров зависят от языка — кэш в памяти и в localStorage храним по языку
+let genresCache: { lang: string; promise: Promise<Map<string, string>> } | null = null
 
 type GenreRow = { ProgramGenre_ID?: string; ProgramGenre_name?: unknown; ProgramGenre_externalId?: unknown }
 
@@ -33,26 +35,32 @@ function parseRows(json: unknown): Map<string, string> {
 }
 
 export function fetchProgramGenres(): Promise<Map<string, string>> {
-  if (genresPromise) return genresPromise
+  const lang = useLang.getState().lang
+  const cacheKey = `${GENRE_CACHE}:${lang}`
+  if (genresCache?.lang === lang) return genresCache.promise
 
-  const cached = cacheRead<[string, string][]>(GENRE_CACHE, GENRE_TTL)
+  // до появления языков справочник лежал без суффикса — и был только русский
+  if (lang === 'ru') cacheMigrate(GENRE_CACHE, cacheKey)
+  const cached = cacheRead<[string, string][]>(cacheKey, GENRE_TTL)
   if (Array.isArray(cached) && cached.length) {
-    const map = new Map(cached)
-    genresPromise = Promise.resolve(map)
-    return genresPromise
+    const promise = Promise.resolve(new Map(cached))
+    genresCache = { lang, promise }
+    return promise
   }
 
-  genresPromise = fetch(`${OTT_ORIGIN}/CacheClientJson/simple/json/ProgramGenre/list?lang=RUS`, { credentials: 'omit' })
+  const promise = fetch(`${OTT_ORIGIN}/CacheClientJson/simple/json/ProgramGenre/list?lang=${API_LANG[lang]}`, { credentials: 'omit' })
     .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`ProgramGenre ${res.status}`))))
     .then((json: unknown) => {
       const map = parseRows(json)
-      if (map.size) cacheWrite(GENRE_CACHE, [...map])
+      if (map.size) cacheWrite(cacheKey, [...map])
       return map
     })
     .catch((e: unknown) => {
-      genresPromise = null // не кэшируем ошибку — следующая попытка снова пойдёт в сеть
+      // не кэшируем ошибку — следующая попытка снова пойдёт в сеть
+      if (genresCache?.promise === promise) genresCache = null
       throw e
     })
 
-  return genresPromise
+  genresCache = { lang, promise }
+  return promise
 }

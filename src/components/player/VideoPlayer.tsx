@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 import type Hls from 'hls.js'
 import type { Programme } from '../../api'
 import { castChannel, loadCast, type CastContext } from '../../cast'
+import { fmtTime as fmtClock, useT } from '../../i18n'
 
 interface Props {
   src: string
@@ -61,10 +62,6 @@ function fmt(sec: number): string {
   return `${h > 0 ? `${h}:${String(m).padStart(2, '0')}` : m}:${String(ss).padStart(2, '0')}`
 }
 
-function fmtClock(ts: number): string {
-  return new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
-}
-
 /** Поток архива: тот же HLS-адрес + offset=-<секунды> (минус — назад от края эфира). */
 function archiveUrl(src: string, lagSec: number): string {
   if (lagSec <= MIN_LAG_SECONDS) return src
@@ -85,6 +82,7 @@ export function VideoPlayer({
   const containerRef = useRef<HTMLDivElement>(null)
   const hlsRef = useRef<Hls | null>(null)
   const hideTimer = useRef<number | undefined>(undefined)
+  const t = useT()
 
   const archiveDepth = archiveSeconds ?? DEFAULT_ARCHIVE_SECONDS
   // пока глубина не измерена — считаем, что архив есть; 0 = архива нет вовсе
@@ -457,7 +455,7 @@ export function VideoPlayer({
           }}
           className="absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded-full bg-black/70 px-4 py-2 text-xs font-semibold text-white backdrop-blur transition hover:bg-black/85"
         >
-          🔇 Включить звук
+          🔇 {t('enableSound')}
         </button>
       )}
 
@@ -469,8 +467,8 @@ export function VideoPlayer({
       {status === 'error' && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/70 px-6 text-center">
           <div>
-            <p className="text-lg font-semibold text-white">Поток недоступен</p>
-            <p className="mt-1 text-sm text-white/70">Демо-поток не отвечает. Попробуйте другой канал.</p>
+            <p className="text-lg font-semibold text-white">{t('streamUnavailable')}</p>
+            <p className="mt-1 text-sm text-white/70">{t('streamUnavailableHint')}</p>
           </div>
         </div>
       )}
@@ -497,12 +495,12 @@ export function VideoPlayer({
           )}
           {archiveOn && (
             <span className="whitespace-nowrap rounded-md bg-white/15 px-2 py-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-white backdrop-blur">
-              Архив · −{fmt(lagSec)}
+              {t('archive')} · −{fmt(lagSec)}
             </span>
           )}
           {casting && (
             <span className="rounded-md bg-white/15 px-2 py-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-white backdrop-blur">
-              На ТВ
+              {t('onTv')}
             </span>
           )}
           <div className="min-w-0 flex-1">
@@ -562,7 +560,7 @@ export function VideoPlayer({
               onKeyUp={commitScrub}
               onBlur={commitScrub}
               className="w-full accent-white"
-              aria-label="Позиция в передаче"
+              aria-label={t('positionInProgramme')}
             />
           </div>
         )}
@@ -573,47 +571,47 @@ export function VideoPlayer({
               onClick={() => prog && seekTo(prog.start)}
               disabled={!prog}
               className="rounded-lg p-1.5 transition hover:bg-white/10 disabled:opacity-40"
-              aria-label="С начала передачи"
-              title="С начала передачи"
+              aria-label={t('fromProgrammeStart')}
+              title={t('fromProgrammeStart')}
             >
               <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" /></svg>
             </button>
             <button
               onClick={() => stepArchive(-60)}
               className="rounded-lg px-2 py-1 text-[11px] font-semibold tabular-nums transition hover:bg-white/10"
-              aria-label="Назад на 60 секунд"
+              aria-label={t('back60')}
             >
               −60
             </button>
             <button
               onClick={() => stepArchive(60)}
               className="rounded-lg px-2 py-1 text-[11px] font-semibold tabular-nums transition hover:bg-white/10"
-              aria-label="Вперёд на 60 секунд"
+              aria-label={t('forward60')}
             >
               +60
             </button>
             <span className="ml-auto text-xs tabular-nums text-white/70">
-              {archiveOn ? `Архив · −${fmt(lagSec)}` : 'Прямой эфир'}
+              {archiveOn ? `${t('archive')} · −${fmt(lagSec)}` : t('live')}
             </span>
             {archiveOn && (
               <button
                 onClick={() => seekTo(Date.now())}
                 className="ml-2 rounded-md bg-white/15 px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition hover:bg-white/25"
-                aria-label="Вернуться к прямому эфиру"
+                aria-label={t('backToLive')}
               >
-                В эфир
+                {t('goLive')}
               </button>
             )}
           </div>
         )}
 
         <div className="flex items-center gap-3 text-white">
-          <button onClick={togglePlay} className="rounded-lg p-1.5 hover:bg-white/10" aria-label={playing ? 'Пауза' : 'Играть'}>
+          <button onClick={togglePlay} className="rounded-lg p-1.5 hover:bg-white/10" aria-label={playing ? t('pause') : t('play')}>
             {playing
               ? <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
               : <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M8 5v14l11-7z" /></svg>}
           </button>
-          <button onClick={() => applyMute(!muted)} className="rounded-lg p-1.5 hover:bg-white/10" aria-label="Звук">
+          <button onClick={() => applyMute(!muted)} className="rounded-lg p-1.5 hover:bg-white/10" aria-label={t('sound')}>
             {muted
               ? <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M16.5 12 20 8.5 18.5 7 15 10.5 11.5 7 10 8.5 13.5 12 10 15.5 11.5 17 15 13.5 18.5 17 20 15.5zM4 9v6h4l5 4V5L8 9z" /></svg>
               : <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M3 9v6h4l5 4V5L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z" /></svg>}
@@ -622,7 +620,7 @@ export function VideoPlayer({
             type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume}
             onChange={(e) => { const v = Number(e.target.value); setVolume(v); applyMute(v === 0, false) }}
             className="w-24 accent-white"
-            aria-label="Громкость"
+            aria-label={t('volume')}
           />
           {/* на узких экранах подпись не нужна — место занимают кнопки;
               у эфирных каналов состояние пишется в строке архива выше */}
@@ -630,22 +628,22 @@ export function VideoPlayer({
             <span className="ml-auto" />
           ) : (
             <span className="ml-auto hidden text-xs tabular-nums text-white/70 sm:inline">
-              {live ? 'Прямой эфир' : `${fmt(time)} / ${fmt(duration)}`}
+              {live ? t('live') : `${fmt(time)} / ${fmt(duration)}`}
             </span>
           )}
           {canCast && (
             <button
               onClick={castToDevice}
               className={`rounded-lg p-1.5 transition hover:bg-white/10 ${casting ? 'bg-white/15 text-white' : ''}`}
-              aria-label={casting ? 'Идёт трансляция на телевизор' : 'Транслировать на телевизор'}
-              title={casting ? 'Трансляция на телевизор' : 'Транслировать на телевизор'}
+              aria-label={casting ? t('castingInProgress') : t('castToTv')}
+              title={casting ? t('castingToTv') : t('castToTv')}
             >
               <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
                 <path d="M3 18v3h3a3 3 0 0 0-3-3zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 3 10zm18-6H3a2 2 0 0 0-2 2v2h2V6h18v12h-8v2h8a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z" />
               </svg>
             </button>
           )}
-          <button onClick={toggleFullscreen} className="rounded-lg p-1.5 hover:bg-white/10" aria-label="Полный экран">
+          <button onClick={toggleFullscreen} className="rounded-lg p-1.5 hover:bg-white/10" aria-label={t('fullscreen')}>
             <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M7 14H5v5h5v-2H7zM5 10h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z" /></svg>
           </button>
         </div>

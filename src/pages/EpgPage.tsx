@@ -3,15 +3,15 @@ import { epgKeyFor, useChannels } from '../store/channels'
 import { usePlayer } from '../store/player'
 import { ChannelLogo } from '../components/channels/ChannelLogo'
 import type { Programme } from '../api'
+import { fmtDay, fmtTime, useLang, useT } from '../i18n'
 
 const HOUR_PX = 160 // ширина одного часа в px
 const DAYS = 7
 
-function fmtTime(ts: number) {
-  return new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
-}
-
 export function EpgPage() {
+  const t = useT()
+  // при смене языка программу нужно запросить заново — даже если каналы те же
+  const lang = useLang((s) => s.lang)
   const channels = useChannels((s) => s.channels)
   const ensureEpg = useChannels((s) => s.ensureEpg)
   const load = useChannels((s) => s.load)
@@ -116,7 +116,7 @@ export function EpgPage() {
     void worker()
 
     return () => { cancelled = true }
-  }, [visibleTick, channels, date, currentChannelId, ensureEpg])
+  }, [visibleTick, channels, date, currentChannelId, ensureEpg, lang])
 
   // на мобильных колонка каналов уже, часы чуть компактнее
   const [colW, setColW] = useState(220)
@@ -144,7 +144,7 @@ export function EpgPage() {
         {Array.from({ length: DAYS }, (_, i) => {
           const d = new Date(baseDate)
           d.setDate(d.getDate() + i)
-          const label = i === 0 ? 'Сегодня' : i === 1 ? 'Завтра' : d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })
+          const label = i === 0 ? t('today') : i === 1 ? t('tomorrow') : fmtDay(d.getTime())
           return (
             <button
               key={i}

@@ -2,6 +2,7 @@ import type { Channel, Programme } from '../../api'
 import { ChannelLogo } from './ChannelLogo'
 import { useFavorites } from '../../store/favorites'
 import { usePlayer } from '../../store/player'
+import { fmtTime, useT } from '../../i18n'
 
 interface Props {
   channel: Channel
@@ -14,6 +15,7 @@ export function ChannelCard({ channel, now, showLiveDot = false }: Props) {
   const currentId = usePlayer((s) => s.currentChannelId)
   const setChannel = usePlayer((s) => s.setChannel)
   const fav = useFavorites()
+  const t = useT()
   const active = currentId === channel.id
   const isFav = fav.ids.includes(channel.id)
 
@@ -37,7 +39,7 @@ export function ChannelCard({ channel, now, showLiveDot = false }: Props) {
         <span className={`block truncate text-[13px] text-ink-1 ${active ? 'font-semibold' : ''}`}>{channel.name}</span>
         <span className="flex items-center gap-1.5 truncate text-xs text-ink-3">
           {now && showLiveDot && (
-            <span className="h-[5px] w-[5px] shrink-0 rounded-full bg-live" aria-label="идёт сейчас" />
+            <span className="h-[5px] w-[5px] shrink-0 rounded-full bg-live" aria-label={t('onNow')} />
           )}
           {now ? `${fmtTime(now.start)} ${now.title}` : '—'}
         </span>
@@ -47,7 +49,7 @@ export function ChannelCard({ channel, now, showLiveDot = false }: Props) {
       <button
         type="button"
         data-no-close
-        aria-label={isFav ? 'Убрать из избранного' : 'В избранное'}
+        aria-label={isFav ? t('removeFromFavorites') : t('addToFavorites')}
         aria-pressed={isFav}
         onClick={(e) => { e.stopPropagation(); fav.toggle(channel.id) }}
         className={`shrink-0 rounded-lg p-2 transition active:scale-95 hover:bg-surface-3 ${isFav ? 'text-live' : 'text-ink-3'}`}
@@ -58,8 +60,4 @@ export function ChannelCard({ channel, now, showLiveDot = false }: Props) {
       </button>
     </div>
   )
-}
-
-function fmtTime(ts: number) {
-  return new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
 }

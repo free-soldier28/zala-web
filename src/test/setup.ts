@@ -4,6 +4,14 @@
  */
 const values = new Map<string, string>()
 
+// язык интерфейса при первом заходе определяется по navigator.language;
+// в Node он зависит от локали машины — фиксируем русский, чтобы тесты были предсказуемы
+Object.defineProperty(globalThis, 'navigator', {
+  value: { language: 'ru-RU' },
+  configurable: true,
+  writable: true,
+})
+
 const localStorageShim: Storage = {
   get length() { return values.size },
   clear: () => values.clear(),

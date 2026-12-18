@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { mapOttChannel, type OttChannel } from './channels'
+import { useLang } from '../../i18n'
 
 function ott(overrides: Partial<OttChannel> = {}): OttChannel {
   return {
@@ -60,5 +61,19 @@ describe('mapOttChannel', () => {
   it('http-поток повышается до https', () => {
     const ch = mapOttChannel(ott({ ottURL: 'http://mfe.svc.ott.zala.by/hls/TOKEN_HLS/variant.m3u8' }), 0, subjectNames)
     expect(ch?.streamUrl).toBe('https://mfe.svc.ott.zala.by/hls/TOKEN_HLS/variant.m3u8')
+  })
+})
+
+describe('mapOttChannel — язык интерфейса', () => {
+  afterEach(() => { useLang.getState().setLang('ru') })
+
+  it('каналу без категорий даётся нейтральная подпись на языке интерфейса', () => {
+    const noSubjects = new Map<string, string>()
+
+    useLang.getState().setLang('ru')
+    expect(mapOttChannel(ott({ subjects: [] }), 0, noSubjects)?.category).toBe('Общие')
+
+    useLang.getState().setLang('en')
+    expect(mapOttChannel(ott({ subjects: [] }), 0, noSubjects)?.category).toBe('General')
   })
 })

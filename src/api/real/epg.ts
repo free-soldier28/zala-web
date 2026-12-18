@@ -1,6 +1,7 @@
 import type { Channel, EpgDay, Programme } from '../types'
 import { OTT, PACKAGES } from './channels'
 import { fetchProgramGenres, OTT_ORIGIN } from './genres'
+import { apiLang, t } from '../../i18n'
 
 /** Поля ответа EPG/get_by_Chnnl (проверено на живом ответе 2026-12-18). */
 interface OttEpgItem {
@@ -71,7 +72,7 @@ function mapEpgItem(item: OttEpgItem, channelId: string, genreNameById: Map<stri
     channelId,
     title,
     // жанр из справочника; если не нашли — нейтральная подпись вместо id
-    genre: genre || 'Общие',
+    genre: genre || t('general'),
     start,
     stop,
     description: asText(item.desc) || undefined,
@@ -112,7 +113,7 @@ export async function fetchOttEpg(channel: Channel, date: Date, signal?: AbortSi
 
   for (const loc of candidateLocs()) {
     try {
-      const url = `${OTT}/CacheClientJson/json/EPG/get_by_Chnnl?channelId=${encodeURIComponent(channel.id)}&locationId=${loc}&startUnixDt=${startUnix}&from=0&to=9999&lang=RUS`
+      const url = `${OTT}/CacheClientJson/json/EPG/get_by_Chnnl?channelId=${encodeURIComponent(channel.id)}&locationId=${loc}&startUnixDt=${startUnix}&from=0&to=9999&lang=${apiLang()}`
       const res = await fetch(url, { signal, credentials: 'omit' })
       if (!res.ok) continue
       const json = (await res.json()) as OttEpgResponse

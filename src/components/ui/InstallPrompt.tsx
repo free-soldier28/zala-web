@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useT } from '../../i18n'
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>
@@ -11,6 +12,8 @@ export function InstallPrompt() {
   const [installed, setInstalled] = useState(
     () => window.matchMedia('(display-mode: standalone)').matches,
   )
+
+  const t = useT()
 
   useEffect(() => {
     const onPrompt = (e: Event) => {
@@ -38,8 +41,8 @@ export function InstallPrompt() {
         setPrompt(null)
       }}
       className="rounded-lg p-2 text-ink-3 transition hover:bg-surface-2 hover:text-ink-1"
-      aria-label="Установить приложение"
-      title="Установить приложение"
+      aria-label={t('installApp')}
+      title={t('installApp')}
     >
       <svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="2">
         <path d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" strokeLinecap="round" strokeLinejoin="round" />

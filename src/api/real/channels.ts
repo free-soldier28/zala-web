@@ -1,5 +1,6 @@
 import type { Channel } from '../types'
 import { MUTED_PALETTE } from '../mock/palette'
+import { apiLang, t } from '../../i18n'
 
 /** Публичный OTT API Зала (CORS: *). */
 export const OTT = 'https://fe.svc.ott.zala.by'
@@ -63,16 +64,18 @@ export interface SubjectInfo {
   sortOrder: number
 }
 
-let subjectsCache: SubjectInfo[] | null = null
+// кэш храним по языку: названия категорий зависят от lang
+let subjectsCache: { lang: string; list: SubjectInfo[] } | null = null
 
 export async function fetchChannelSubjects(signal?: AbortSignal): Promise<SubjectInfo[]> {
-  if (subjectsCache) return subjectsCache
+  const lang = apiLang()
+  if (subjectsCache?.lang === lang) return subjectsCache.list
   try {
-    const res = await fetch(`${OTT}/CacheClientJson/simple/json/ChannelSubject/list?lang=RUS`, { signal, credentials: 'omit' })
+    const res = await fetch(`${OTT}/CacheClientJson/simple/json/ChannelSubject/list?lang=${lang}`, { signal, credentials: 'omit' })
     if (!res.ok) return []
     const json = (await res.json()) as { row?: Array<Record<string, unknown>> }
     const rows = Array.isArray(json.row) ? json.row : []
-    subjectsCache = rows
+    const list = rows
       .map((r) => ({
         id: String(r.ChannelSubject_ID ?? ''),
         name: String(r.ChannelSubject_name ?? '').trim(),
@@ -80,7 +83,8 @@ export async function fetchChannelSubjects(signal?: AbortSignal): Promise<Subjec
       }))
       .filter((s) => s.id && s.name)
       .sort((a, b) => a.sortOrder - b.sortOrder)
-    return subjectsCache
+    subjectsCache = { lang, list }
+    return list
   } catch {
     return []
   }
@@ -101,7 +105,7 @@ export function mapOttChannel(c: OttChannel, index: number, subjectNameById?: Ma
     ? c.subjects.map((s) => subjectNameById?.get(String(s)) ?? '').filter(Boolean)
     : []
   const isHd = subjects.includes('HD') || String((c as { isHD?: string | number }).isHD ?? '') === '1' || /HD|FHD|UHD|4K/i.test(name)
-  const primary = subjects.find((s) => s !== 'HD') ?? 'Все'
+  const primary = subjects.find((s) => s !== 'HD') ?? t('general')
 
   return {
     id,
@@ -124,20 +128,24 @@ export function mapOttChannel(c: OttChannel, index: number, subjectNameById?: Ma
  * Один и тот же список запрашивают и getChannels(), и getCategories().
  * Держим общий промис: 328 КБ JSON скачиваются один раз, а не дважды.
  */
-let channelsPromise: Promise<Channel[]> | null = null
+let channelsCache: { lang: string; promise: Promise<Channel[]> } | null = null
 
 export function fetchOttChannels(): Promise<Channel[]> {
-  if (!channelsPromise) {
-    channelsPromise = loadOttChannels().catch((e: unknown) => {
-      channelsPromise = null // ошибку не кэшируем — следующая попытка пойдёт в сеть
+  const lang = apiLang()
+  if (channelsCache?.lang !== lang) {
+    const promise = loadOttChannels().catch((e: unknown) => {
+      // ошибку не кэшируем — следующая попытка пойдёт в сеть
+      if (channelsCache?.promise === promise) channelsCache = null
       throw e
     })
+    channelsCache = { lang, promise }
   }
-  return channelsPromise
+  return channelsCache.promise
 }
 
 export function resetOttChannelsCache(): void {
-  channelsPromise = null
+  channelsCache = null
+  subjectsCache = null
 }
 
 /** Загружает каналы из публичных пакетов, дедуплицирует по имени. */
@@ -151,7 +159,7 @@ async function loadOttChannels(signal?: AbortSignal): Promise<Channel[]> {
 
   for (const { pkg, loc } of PACKAGES) {
     try {
-      const url = `${OTT}/CacheClientJson/json/ChannelPackage/list_channels?channelPackageId=${pkg}&locationId=${loc}&from=0&to=9999&lang=RUS`
+      const url = `${OTT}/CacheClientJson/json/ChannelPackage/list_channels?channelPackageId=${pkg}&locationId=${loc}&from=0&to=9999&lang=${apiLang()}`
       const res = await fetch(url, { signal, credentials: 'omit' })
       if (!res.ok) continue
       const json = (await res.json()) as OttChannelsResponse

@@ -7,10 +7,7 @@ import type { Programme } from '../api'
 import { VideoPlayer } from '../components/player/VideoPlayer'
 import { ChannelPanel } from '../components/channels/ChannelPanel'
 import { ChannelLogo } from '../components/channels/ChannelLogo'
-
-function fmtTime(ts: number) {
-  return new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
-}
+import { fmtTime, useLang, useT } from '../i18n'
 
 /** Скелетон строк, пока программа канала в пути. */
 function PendingLines({ widths }: { widths: string[] }) {
@@ -43,10 +40,13 @@ export function PlayerPage() {
   const toggleFavorite = useFavorites((s) => s.toggle)
   const [nowTs, setNowTs] = useState(Date.now())
   const [sheetOpen, setSheetOpen] = useState(false)
+  const t = useT()
+  // при смене языка программу нужно запросить заново — даже если канал тот же
+  const lang = useLang((s) => s.lang)
 
   useEffect(() => {
-    const t = window.setInterval(() => setNowTs(Date.now()), 30_000)
-    return () => window.clearInterval(t)
+    const timer = window.setInterval(() => setNowTs(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
   }, [])
 
   useEffect(() => { void load() }, [load])
@@ -83,7 +83,7 @@ export function PlayerPage() {
     if (!channel || channel.source !== 'real') return
     void ensureEpg(channel, dayDates.prev)
     void ensureEpg(channel, dayDates.next)
-  }, [channel, dayDates, ensureEpg])
+  }, [channel, dayDates, ensureEpg, lang])
 
   // подписка на epgMap обязательна: иначе программа, пришедшая из сети,
   // не отрисуется до следующего тика таймера (выглядело как «долго грузится»)
@@ -115,7 +115,7 @@ export function PlayerPage() {
   }, [channel?.id, channel?.source, channel?.streamUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!channel) {
-    return <div className="grid h-full place-items-center text-ink-3">Загрузка каналов…</div>
+    return <div className="grid h-full place-items-center text-ink-3">{t('loadingChannels')}</div>
   }
 
   return (
@@ -129,10 +129,10 @@ export function PlayerPage() {
 
       {/* мобильные: шторка каналов */}
       {sheetOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-label="Список каналов">
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-label={t('channelList')}>
           <button
             className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-            aria-label="Закрыть список каналов"
+            aria-label={t('closeChannelList')}
             onClick={() => setSheetOpen(false)}
           />
           <div className="absolute inset-x-0 bottom-0 top-16 flex flex-col rounded-t-2xl bg-surface p-4 pt-3 shadow-2xl">
@@ -161,7 +161,7 @@ export function PlayerPage() {
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-semibold text-ink-1">{channel.name}</span>
               <span className="block truncate text-xs text-ink-3">
-                {now ? `${fmtTime(now.start)} ${now.title}` : epgPending ? 'Загрузка программы…' : 'Каналы'}
+                {now ? `${fmtTime(now.start)} ${now.title}` : epgPending ? t('loadingSchedule') : t('channels')}
               </span>
             </span>
             <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 fill-none stroke-ink-3" strokeWidth="2">
@@ -173,7 +173,7 @@ export function PlayerPage() {
           <button
             type="button"
             onClick={() => toggleFavorite(channel.id)}
-            aria-label={favorites.includes(channel.id) ? 'Убрать из избранного' : 'Добавить в избранное'}
+            aria-label={favorites.includes(channel.id) ? t('removeFromFavorites') : t('addFavorite')}
             aria-pressed={favorites.includes(channel.id)}
             className={`grid w-12 shrink-0 place-items-center rounded-xl bg-surface-1 shadow-[inset_0_0_0_1px_theme(colors.surface-3)] transition active:scale-95 active:bg-surface-2 ${
               favorites.includes(channel.id) ? 'text-live' : 'text-ink-3'
@@ -199,7 +199,7 @@ export function PlayerPage() {
         {/* Сейчас / Далее */}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl bg-highlight p-4 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]">
-            <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.12em] text-ink-2">Сейчас</p>
+            <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.12em] text-ink-2">{t('now')}</p>
             {epgPending ? (
               <PendingLines widths={['62%', '38%']} />
             ) : (
@@ -226,7 +226,7 @@ export function PlayerPage() {
                       className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink-1 shadow-[inset_0_0_0_1px_theme(colors.surface-3)] transition hover:bg-surface-3 active:scale-95"
                     >
                       <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" /></svg>
-                      С начала
+                      {t('fromStart')}
                     </button>
                   )}
                 </div>
@@ -234,7 +234,7 @@ export function PlayerPage() {
             )}
           </div>
           <div className="rounded-xl bg-surface-1 p-4 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]">
-            <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.12em] text-ink-3">Далее</p>
+            <p className="mb-1 text-[9px] font-bold uppercase tracking-[0.12em] text-ink-3">{t('next')}</p>
             {epgPending ? (
               <PendingLines widths={['54%', '34%']} />
             ) : (
@@ -249,7 +249,7 @@ export function PlayerPage() {
         {/* Программа дня */}
         <section>
           <h2 className="mb-3 flex items-center gap-3 text-[13px] font-semibold uppercase tracking-wider text-ink-3">
-            Программа канала
+            {t('channelSchedule')}
             <span className="flex items-center gap-2 normal-case tracking-normal">
               <ChannelLogo channel={channel} size="sm" />
               <span className="font-medium text-ink-1">{channel.name}</span>
@@ -267,7 +267,7 @@ export function PlayerPage() {
               </div>
             )}
             {!epgPending && !restOfDay.length && (
-              <p className="px-4 py-6 text-center text-sm text-ink-3">Программа недоступна</p>
+              <p className="px-4 py-6 text-center text-sm text-ink-3">{t('scheduleUnavailable')}</p>
             )}
             {restOfDay.map((p, i) => (
               <ProgrammeRow key={p.id} p={p} highlighted={i === 0} />
@@ -282,7 +282,10 @@ export function PlayerPage() {
 /** Строка программы: название + жанр/рейтинг, описание раскрывается по клику. */
 function ProgrammeRow({ p, highlighted }: { p: Programme; highlighted?: boolean }) {
   const [open, setOpen] = useState(false)
-  const hasDetails = Boolean(p.description || (p.genre && p.genre !== 'Общие'))
+  const t = useT()
+  // жанр-заглушку («Общие» для передач без жанра в API) не показываем
+  const generic = t('general')
+  const hasDetails = Boolean(p.description || (p.genre && p.genre !== generic))
 
   return (
     <div
@@ -300,7 +303,7 @@ function ProgrammeRow({ p, highlighted }: { p: Programme; highlighted?: boolean 
         <span className={`min-w-0 flex-1 truncate text-sm ${highlighted ? 'font-semibold text-ink-1' : 'text-ink-2'}`}>
           {p.title}
         </span>
-        {p.genre && p.genre !== 'Общие' && (
+        {p.genre && p.genre !== generic && (
           <span className="hidden max-w-40 shrink-0 truncate text-xs text-ink-3 sm:inline" title={p.genre}>
             {p.genre}
           </span>

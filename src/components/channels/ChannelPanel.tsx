@@ -3,9 +3,7 @@ import { filteredChannels, useChannels } from '../../store/channels'
 import { useFavorites } from '../../store/favorites'
 import { usePlayer } from '../../store/player'
 import { ChannelCard } from './ChannelCard'
-
-/** Категории, которые всегда видны в первом ряду. */
-const PRIMARY_CATS = ['Все', 'Избранное', 'HD']
+import { useT } from '../../i18n'
 
 export function ChannelPanel() {
   const channelsState = useChannels()
@@ -13,6 +11,9 @@ export function ChannelPanel() {
   const currentChannelId = usePlayer((s) => s.currentChannelId)
   const listRef = useRef<HTMLDivElement>(null)
   const [expanded, setExpanded] = useState(false)
+  const t = useT()
+  // категории, которые всегда видны в первом ряду (названия зависят от языка)
+  const primaryCats = [t('all'), t('favorites'), 'HD']
 
   useEffect(() => { void channelsState.load() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -34,13 +35,13 @@ export function ChannelPanel() {
         type="search"
         value={channelsState.search}
         onChange={(e) => channelsState.setSearch(e.target.value)}
-        placeholder="Поиск каналов…"
+        placeholder={t('searchChannels')}
         className="mb-3 w-full rounded-xl border border-surface-3 bg-surface px-4 py-2.5 text-sm text-ink-1 placeholder-ink-3 outline-none transition focus:border-surface-3 focus:bg-surface-1"
       />
 
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
         {channelsState.categories
-          .filter((cat) => expanded || PRIMARY_CATS.includes(cat) || cat === channelsState.activeCategory)
+          .filter((cat) => expanded || primaryCats.includes(cat) || cat === channelsState.activeCategory)
           .map((cat) => (
             <button
               key={cat}
@@ -55,13 +56,13 @@ export function ChannelPanel() {
             </button>
           ))}
 
-        {channelsState.categories.length > PRIMARY_CATS.length && (
+        {channelsState.categories.length > primaryCats.length && (
           <button
             onClick={() => setExpanded((v) => !v)}
             aria-expanded={expanded}
             className="flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs text-ink-3 transition hover:bg-surface-2 hover:text-ink-1"
           >
-            {expanded ? 'Свернуть' : 'Ещё'}
+            {expanded ? t('showLess') : t('showMore')}
             <svg viewBox="0 0 24 24" className={`h-3.5 w-3.5 fill-none stroke-current transition-transform ${expanded ? 'rotate-180' : ''}`} strokeWidth="2.2">
               <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
@@ -84,7 +85,7 @@ export function ChannelPanel() {
           )
         })}
         {!visible.length && (
-          <p className="py-10 text-center text-sm text-ink-3">Ничего не найдено</p>
+          <p className="py-10 text-center text-sm text-ink-3">{t('nothingFound')}</p>
         )}
       </div>
     </div>

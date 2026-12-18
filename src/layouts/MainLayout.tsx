@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useChannels } from '../store/channels'
 import { InstallPrompt } from '../components/ui/InstallPrompt'
+import { LangSwitch } from '../components/ui/LangSwitch'
+import { useT } from '../i18n'
 
 export type Route = 'player' | 'epg'
 
@@ -19,6 +21,7 @@ export function useHashRoute(): [Route, (r: Route) => void] {
 export function MainLayout({ route, navigate, children }: { route: Route; navigate: (r: Route) => void; children: ReactNode }) {
   const [dark, setDark] = useState(() => localStorage.getItem('zala-web.theme') !== 'light')
   const actualSource = useChannels((s) => s.actualSource)
+  const t = useT()
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
@@ -27,7 +30,8 @@ export function MainLayout({ route, navigate, children }: { route: Route; naviga
 
   return (
     <div className="flex h-screen min-h-0 flex-col bg-surface text-ink-1">
-      <header className="flex items-center gap-2 border-b border-surface-3 px-3 py-2 sm:gap-4 sm:px-6 sm:py-3">
+      {/* на телефоне шапка узкая: шаги и отступы меньше, «Телевидение» — «ТВ» */}
+      <header className="flex items-center gap-1 border-b border-surface-3 px-2.5 py-2 sm:gap-4 sm:px-6 sm:py-3">
         {/* логотип + подпись live под ним */}
         <button onClick={() => navigate('player')} className="group relative flex items-center gap-2">
           <span className="relative flex items-center">
@@ -55,27 +59,30 @@ export function MainLayout({ route, navigate, children }: { route: Route; naviga
           </span>
         </button>
 
-        <nav className="ml-1 flex gap-1 rounded-xl bg-surface-1 p-1 sm:ml-4">
-          {([['player', 'Телевидение'], ['epg', 'Программа']] as const).map(([r, label]) => (
+        <nav className="flex gap-1 rounded-xl bg-surface-1 p-1 sm:ml-4">
+          {([['player', 'tv', 'tvShort'], ['epg', 'schedule', 'schedule']] as const).map(([r, key, shortKey]) => (
             <button
               key={r}
               onClick={() => navigate(r)}
-              className={`rounded-lg px-2.5 py-2 text-xs transition sm:px-3.5 sm:text-sm ${
+              className={`rounded-lg px-1.5 py-2 text-xs transition sm:px-3.5 sm:text-sm ${
                 route === r ? 'bg-surface-2 font-semibold text-ink-1 shadow' : 'text-ink-3 hover:text-ink-1'
               }`}
             >
-              {label}
+              <span className="sm:hidden">{t(shortKey)}</span>
+              <span className="hidden sm:inline">{t(key)}</span>
             </button>
           ))}
         </nav>
 
         <div className="ml-auto flex items-center gap-1">
+          <LangSwitch />
           <InstallPrompt />
           <button
             onClick={() => setDark(!dark)}
             className="rounded-lg p-2 text-ink-3 transition hover:bg-surface-2 hover:text-ink-1"
-            aria-label="Переключить тему"
-          >          {dark ? (
+            aria-label={t('toggleTheme')}
+          >
+            {dark ? (
             <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" fill="none" /></svg>
           ) : (
             <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M12.3 2a10 10 0 1 0 9.7 12.3A8 8 0 0 1 12.3 2z" /></svg>

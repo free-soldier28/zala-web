@@ -1,7 +1,8 @@
 import type { Channel, EpgDay } from './types'
 import { mockChannels, mockCategories } from './mock/channels'
 import { getEpgDayByChannel, getEpgRange } from './mock/epg'
-import { fetchOttChannels } from './real/channels'
+import { fetchChannelSubjects, fetchOttChannels } from './real/channels'
+import { t } from '../i18n'
 import { fetchOttEpg } from './real/epg'
 
 export interface IZalaApi {
@@ -38,7 +39,8 @@ const mockApi: IZalaApi = {
     return mockChannels
   },
   async getCategories() {
-    return mockCategories
+    // служебные «Все»/«Избранное» — на языке интерфейса, как в реальном режиме
+    return mockCategories.map((c) => (c === 'Все' ? t('all') : c === 'Избранное' ? t('favorites') : c))
   },
   async getEpgForDay(channel, date) {
     return getEpgDayByChannel(channel, date)
@@ -48,6 +50,21 @@ const mockApi: IZalaApi = {
   },
 }
 
+/** Порядок категорий в фильтрах — по id из справочника ChannelSubject. */
+const CATEGORY_ORDER = [
+  '7236832', // Общедоступный пакет
+  '5009746', // Кино
+  '5009741', // Спорт
+  '5009745', // Познавательные
+  '5009744', // Развлекательные
+  '5009743', // Музыкальные
+  '5009742', // Новости
+  '5009740', // Детские
+  '5009748', // Религиозные/Этнические
+  '5009749', // Эфирные
+  '5009747', // Для взрослых
+]
+
 /** Реальный адаптер: публичный OTT API Зала (fe.svc.ott.zala.by). */
 const realApi: IZalaApi = {
   async getChannels() {
@@ -55,15 +72,18 @@ const realApi: IZalaApi = {
     return channels
   },
   async getCategories() {
-    const channels = await fetchOttChannels()
-    const order = ['Общедоступный пакет', 'Кино', 'Спорт', 'Познавательные', 'Развлекательные', 'Музыкальные', 'Новости', 'Детские', 'Религиозные/Этнические', 'Эфирные', 'Для взрослых']
+    const [channels, subjects] = await Promise.all([fetchOttChannels(), fetchChannelSubjects()])
+    // порядок категорий задаём по id (названия зависят от языка): сначала
+    // основные, узкие интересы и «Для взрослых» — в конце
+    const idByName = new Map(subjects.map((s) => [s.name, s.id]))
+    const rank = (name: string) => {
+      const i = CATEGORY_ORDER.indexOf(idByName.get(name) ?? '')
+      return i === -1 ? 999 : i
+    }
     const present = new Set<string>()
     for (const c of channels) for (const s of c.subjects ?? []) if (s !== 'HD') present.add(s)
-    const sorted = [...present].sort((a, b) => {
-      const ia = order.indexOf(a), ib = order.indexOf(b)
-      return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib)
-    })
-    return ['Все', 'Избранное', 'HD', ...sorted]
+    const sorted = [...present].sort((a, b) => rank(a) - rank(b))
+    return [t('all'), t('favorites'), 'HD', ...sorted]
   },
   async getEpgForDay(channel, date) {
     if (channel.source === 'real') {

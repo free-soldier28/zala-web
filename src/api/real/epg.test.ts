@@ -130,6 +130,25 @@ describe('fetchOttEpg — разбор полей программы', () => {
     expect(await fetchOttEpg(channel, date)).toBeNull()
   })
 
+  it('просит программу и справочник жанров на языке интерфейса', async () => {
+    localStorage.setItem('zala-web.lang', 'be')
+    const fetchMock = stubApi(epgResponse([{
+      sdate: String(dayStart / 1000 + 60),
+      fdate: String(dayStart / 1000 + 600),
+      name: 'Навіны',
+      genre: 'unknown-id',
+    }]))
+
+    const { fetchOttEpg } = await loadEpgModule()
+    const p = (await fetchOttEpg(channel, date))!.programmes[0]
+
+    const urls = fetchMock.mock.calls.map((call) => String(call[0]))
+    expect(urls.find((u) => u.includes('EPG/get_by_Chnnl'))).toContain('lang=BEL')
+    expect(urls.find((u) => u.includes('ProgramGenre/list'))).toContain('lang=BEL')
+    // заглушка неизвестного жанра — тоже на языке интерфейса
+    expect(p.genre).toBe('Агульныя')
+  })
+
   it('отдаёт программу, даже если справочник жанров недоступен', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
       const url = String(input)
