@@ -1,32 +1,35 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useChannels } from '../store/channels'
+import { useTheme } from '../store/theme'
 import { InstallPrompt } from '../components/ui/InstallPrompt'
 import { LangSwitch } from '../components/ui/LangSwitch'
 import { useT } from '../i18n'
 
-export type Route = 'player' | 'epg'
+export type Route = 'player' | 'epg' | 'tv-probe'
+
+const HASH: Record<Route, string> = { player: '#/player', epg: '#/epg', 'tv-probe': '#/tv-probe' }
 
 export function useHashRoute(): [Route, (r: Route) => void] {
-  const parse = (): Route => (window.location.hash.startsWith('#/epg') ? 'epg' : 'player')
+  const parse = (): Route => {
+    const hash = window.location.hash
+    if (hash.startsWith(HASH['tv-probe'])) return 'tv-probe'
+    return hash.startsWith(HASH.epg) ? 'epg' : 'player'
+  }
   const [route, setRoute] = useState<Route>(parse)
   useEffect(() => {
     const onHash = () => setRoute(parse())
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
-  const navigate = (r: Route) => { window.location.hash = r === 'epg' ? '#/epg' : '#/player' }
+  const navigate = (r: Route) => { window.location.hash = HASH[r] }
   return [route, navigate]
 }
 
 export function MainLayout({ route, navigate, children }: { route: Route; navigate: (r: Route) => void; children: ReactNode }) {
-  const [dark, setDark] = useState(() => localStorage.getItem('zala-web.theme') !== 'light')
+  const dark = useTheme((s) => s.dark)
+  const toggleTheme = useTheme((s) => s.toggle)
   const actualSource = useChannels((s) => s.actualSource)
   const t = useT()
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', dark)
-    localStorage.setItem('zala-web.theme', dark ? 'dark' : 'light')
-  }, [dark])
 
   return (
     <div className="flex h-screen min-h-0 flex-col bg-surface text-ink-1">
@@ -78,15 +81,15 @@ export function MainLayout({ route, navigate, children }: { route: Route; naviga
           <LangSwitch />
           <InstallPrompt />
           <button
-            onClick={() => setDark(!dark)}
+            onClick={toggleTheme}
             className="rounded-lg p-2 text-ink-3 transition hover:bg-surface-2 hover:text-ink-1"
             aria-label={t('toggleTheme')}
           >
             {dark ? (
-            <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" fill="none" /></svg>
-          ) : (
-            <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M12.3 2a10 10 0 1 0 9.7 12.3A8 8 0 0 1 12.3 2z" /></svg>
-          )}
+              <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" fill="none" /></svg>
+            ) : (
+              <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M12.3 2a10 10 0 1 0 9.7 12.3A8 8 0 0 1 12.3 2z" /></svg>
+            )}
           </button>
         </div>
       </header>
