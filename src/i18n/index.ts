@@ -86,6 +86,37 @@ const ru = {
   castingInProgress: 'Идёт трансляция на телевизор',
   onTv: 'На ТВ',
   fullscreen: 'Полный экран',
+
+  // ── телевизионный интерфейс (управление с пульта) ──
+  tvMode: 'Интерфейс для телевизора',
+  on: 'вкл',
+  off: 'выкл',
+  desktopUi: 'Обычный интерфейс',
+  enableTvUi: 'Интерфейс под пульт',
+  remoteTest: 'Проверка пульта',
+  backToPlayer: 'Вернуться к просмотру',
+  controls: 'Панель управления',
+  menu: 'Меню',
+  watch: 'Смотреть',
+  mute: 'Выключить звук',
+  yesterday: 'Вчера',
+  theme: 'Тема',
+  themeDark: 'тёмная',
+  themeLight: 'светлая',
+
+  // подсказки внизу экрана — какие кнопки что делают в текущей зоне
+  hintVideo: '↑↓ — переключить канал · ←→ — перемотка · OK — панель управления',
+  hintControls: '←→ — кнопки · OK — выбрать · ↑↓ — канал · «назад» — скрыть',
+  hintChannels: '↑↓ — канал · OK — включить · удерживать OK — в избранное · ← — категории · «назад» — закрыть',
+  hintCategories: '↑↓ — категория · OK — выбрать · → — каналы · «назад» — закрыть',
+  hintProgramme: '↑↓ — передача · ←→ — день · OK — смотреть · «назад» — закрыть',
+  hintMenu: '↑↓ — пункт · OK — выбрать · «назад» — закрыть',
+  hintEpg: '↑↓ — канал · ←→ — время · OK — смотреть · с первой строки ↑ — дни · «назад» — к просмотру',
+
+  // диагностическая страница
+  probeTitle: 'Проверка пульта и экрана',
+  probeKeys: 'Нажимайте кнопки пульта — их коды появятся здесь',
+  probeFocus: 'Фокус в странице',
 }
 
 export const messages = {
@@ -144,6 +175,34 @@ export const messages = {
     castingInProgress: 'Casting to TV',
     onTv: 'On TV',
     fullscreen: 'Fullscreen',
+
+    tvMode: 'TV interface',
+    on: 'on',
+    off: 'off',
+    desktopUi: 'Standard interface',
+    enableTvUi: 'Remote-friendly interface',
+    remoteTest: 'Remote test',
+    backToPlayer: 'Back to player',
+    controls: 'Control bar',
+    menu: 'Menu',
+    watch: 'Watch',
+    mute: 'Mute',
+    yesterday: 'Yesterday',
+    theme: 'Theme',
+    themeDark: 'dark',
+    themeLight: 'light',
+
+    hintVideo: '↑↓ — change channel · ←→ — rewind · OK — control bar',
+    hintControls: '←→ — buttons · OK — select · ↑↓ — channel · back — hide',
+    hintChannels: '↑↓ — channel · OK — watch · hold OK — favourite · ← — categories · back — close',
+    hintCategories: '↑↓ — category · OK — select · → — channels · back — close',
+    hintProgramme: '↑↓ — programme · ←→ — day · OK — watch · back — close',
+    hintMenu: '↑↓ — item · OK — select · back — close',
+    hintEpg: '↑↓ — channel · ←→ — time · OK — watch · ↑ on the first row — days · back — to player',
+
+    probeTitle: 'Remote & screen test',
+    probeKeys: 'Press remote buttons — their codes appear here',
+    probeFocus: 'Page focus',
   } satisfies typeof ru,
   be: {
     tv: 'Тэлебачанне',
@@ -199,6 +258,34 @@ export const messages = {
     castingInProgress: 'Ідзе трансляцыя на тэлевізар',
     onTv: 'На ТВ',
     fullscreen: 'Поўны экран',
+
+    tvMode: 'Інтэрфейс для тэлевізара',
+    on: 'укл',
+    off: 'выкл',
+    desktopUi: 'Звычайны інтэрфейс',
+    enableTvUi: 'Інтэрфейс пад пульт',
+    remoteTest: 'Праверка пульта',
+    backToPlayer: 'Вярнуцца да прагляду',
+    controls: 'Панель кіравання',
+    menu: 'Меню',
+    watch: 'Глядзець',
+    mute: 'Выключыць гук',
+    yesterday: 'Учора',
+    theme: 'Тэма',
+    themeDark: 'цёмная',
+    themeLight: 'светлая',
+
+    hintVideo: '↑↓ — пераключыць канал · ←→ — перамотка · OK — панель кіравання',
+    hintControls: '←→ — кнопкі · OK — выбраць · ↑↓ — канал · «назад» — схаваць',
+    hintChannels: '↑↓ — канал · OK — уключыць · утрымліваць OK — у выбранае · ← — катэгорыі · «назад» — закрыць',
+    hintCategories: '↑↓ — катэгорыя · OK — выбраць · → — каналы · «назад» — закрыць',
+    hintProgramme: '↑↓ — перадача · ←→ — дзень · OK — глядзець · «назад» — закрыць',
+    hintMenu: '↑↓ — пункт · OK — выбраць · «назад» — закрыць',
+    hintEpg: '↑↓ — канал · ←→ — час · OK — глядзець · з першага радка ↑ — дні · «назад» — да прагляду',
+
+    probeTitle: 'Праверка пульта і экрана',
+    probeKeys: 'Націскайце кнопкі пульта — іх коды з’явяцца тут',
+    probeFocus: 'Фокус на старонцы',
   } satisfies typeof ru,
 }
 
