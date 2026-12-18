@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MutableRefObject } from 'react'
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import type { Channel, Programme } from '../api'
 import { useFavorites } from '../store/favorites'
 import { fmtTime, useT } from '../i18n'
@@ -28,10 +28,30 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
   const toggleFavorite = useFavorites((s) => s.toggle)
 
   const isFav = favorites.includes(channel.id)
-  const actions = [
-    { id: 'rewind60', label: '−60', run: () => api.stepArchive(-60), disabled: !api.archiveAvailable },
+  const actions: Array<{ id: string; label: string; icon?: ReactNode; run: () => void; disabled?: boolean; active?: boolean }> = [
+    {
+      id: 'rewind60',
+      label: t('back60'),
+      icon: (
+        <svg viewBox="0 0 24 24" className="h-[1.2em] w-[1.2em] fill-current" aria-hidden>
+          <path d="M11 18V6l-8.5 6L11 18zm9.5 0V6L12 12l8.5 6z" />
+        </svg>
+      ),
+      run: () => api.stepArchive(-60),
+      disabled: !api.archiveAvailable,
+    },
     { id: 'play', label: api.playing ? t('pause') : t('play'), run: api.togglePlay },
-    { id: 'forward60', label: '+60', run: () => api.stepArchive(60), disabled: !api.archiveAvailable },
+    {
+      id: 'forward60',
+      label: t('forward60'),
+      icon: (
+        <svg viewBox="0 0 24 24" className="h-[1.2em] w-[1.2em] fill-current" aria-hidden>
+          <path d="M13 6v12l8.5-6L13 6zM3.5 6v12l8.5-6-8.5-6z" />
+        </svg>
+      ),
+      run: () => api.stepArchive(60),
+      disabled: !api.archiveAvailable,
+    },
     { id: 'fromStart', label: t('fromStart'), run: () => { const now = Date.now(); const first = programmes.find((p) => p.stop > now && now - p.start < api.archiveDepth * 1000); if (first) api.seekTo(first.start) }, disabled: !api.archiveAvailable },
     { id: 'goLive', label: t('goLive'), run: api.goLive, disabled: !api.archiveOn },
     { id: 'mute', label: api.muted ? t('sound') : t('mute'), run: () => api.setMute(!api.muted) },
@@ -110,7 +130,7 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
                   : 'bg-white/10 text-white hover:bg-white/20'
             } disabled:opacity-35`}
           >
-            {action.label}
+            {action.icon ?? action.label}
           </button>
         ))}
       </div>
