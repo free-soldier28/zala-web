@@ -46,13 +46,28 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
   const [muted, setMuted] = useState(loadMuted)
   const mutedRef = useRef(muted)
   useEffect(() => { mutedRef.current = muted }, [muted])
-  /** mute, выбранный пользователем — его и запоминаем */
-  const setMutedByUser = useCallback((value: boolean) => {
+  /** Единая точка смены звука: сразу снимает плашку «Включить звук»,
+   *  а выбор пользователя (persist=true) запоминает между запусками. */
+  const applyMute = useCallback((value: boolean, persist = true) => {
     mutedRef.current = value
     setMuted(value)
-    saveMuted(value)
+    if (!value) setNeedUnmute(false)
+    if (persist) saveMuted(value)
   }, [])
   const [needUnmute, setNeedUnmute] = useState(false)
+
+  // Браузер блокирует автоплей со звуком до первого действия на странице.
+  // Любой первый тап/клавиша — уже жест, включаем звук и убираем плашку.
+  useEffect(() => {
+    if (!needUnmute) return
+    const onGesture = () => applyMute(false)
+    window.addEventListener('pointerdown', onGesture, { once: true })
+    window.addEventListener('keydown', onGesture, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', onGesture)
+      window.removeEventListener('keydown', onGesture)
+    }
+  }, [needUnmute, applyMute])
   const [volume, setVolume] = useState(0.8)
   const [duration, setDuration] = useState(0)
   const [time, setTime] = useState(0)
@@ -169,11 +184,11 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
     if (!v) return
     if (v.paused) {
       // жест пользователя — можно включить звук, если он был заблокирован
-      if (needUnmute) { setMutedByUser(false); setNeedUnmute(false) }
+      if (needUnmute) applyMute(false)
       void v.play()
     }
     else v.pause()
-  }, [needUnmute, setMutedByUser])
+  }, [needUnmute, applyMute])
 
   const toggleFullscreen = useCallback(() => {
     const el = containerRef.current
@@ -196,14 +211,14 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
         case 'Space': e.preventDefault(); togglePlay(); break
         case 'ArrowLeft': seekBy(-10); break
         case 'ArrowRight': seekBy(10); break
-        case 'KeyM': setMutedByUser(!mutedRef.current); break
+        case 'KeyM': applyMute(!mutedRef.current); break
         case 'KeyF': toggleFullscreen(); break
       }
       showControls()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, seekBy, toggleFullscreen, showControls, setMutedByUser])
+  }, [togglePlay, seekBy, toggleFullscreen, showControls, applyMute])
 
   return (
     <div
@@ -228,8 +243,7 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
             e.stopPropagation()
             const v = videoRef.current
             if (v) void v.play()
-            setMutedByUser(false)
-            setNeedUnmute(false)
+            applyMute(false)
           }}
           className="absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded-full bg-black/70 px-4 py-2 text-xs font-semibold text-white backdrop-blur transition hover:bg-black/85"
         >
@@ -304,14 +318,14 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
               ? <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
               : <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M8 5v14l11-7z" /></svg>}
           </button>
-          <button onClick={() => setMutedByUser(!muted)} className="rounded-lg p-1.5 hover:bg-white/10" aria-label="Звук">
+          <button onClick={() => applyMute(!muted)} className="rounded-lg p-1.5 hover:bg-white/10" aria-label="Звук">
             {muted
               ? <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M16.5 12 20 8.5 18.5 7 15 10.5 11.5 7 10 8.5 13.5 12 10 15.5 11.5 17 15 13.5 18.5 17 20 15.5zM4 9v6h4l5 4V5L8 9z" /></svg>
               : <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M3 9v6h4l5 4V5L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z" /></svg>}
           </button>
           <input
             type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume}
-            onChange={(e) => { setVolume(Number(e.target.value)); setMuted(Number(e.target.value) === 0) }}
+            onChange={(e) => { const v = Number(e.target.value); setVolume(v); applyMute(v === 0, false) }}
             className="w-24 accent-white"
             aria-label="Громкость"
           />
