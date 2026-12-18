@@ -87,6 +87,8 @@ export function VideoPlayer({
   const hideTimer = useRef<number | undefined>(undefined)
 
   const archiveDepth = archiveSeconds ?? DEFAULT_ARCHIVE_SECONDS
+  // пока глубина не измерена — считаем, что архив есть; 0 = архива нет вовсе
+  const archiveAvailable = forceLive && (archiveSeconds === undefined || archiveSeconds >= MIN_LAG_SECONDS)
   // отставание от края эфира в секундах (0 = прямой эфир); пока смотрим архив,
   // оно не меняется: и эфир, и точка воспроизведения идут с одинаковой скоростью
   const [lagSec, setLagSec] = useState(0)
@@ -112,6 +114,11 @@ export function VideoPlayer({
 
   const onLiveRef = useRef(onLive)
   useEffect(() => { onLiveRef.current = onLive }, [onLive])
+
+  // замер пришёл позже, и архив оказался короче текущего отставания — выходим в эфир
+  useEffect(() => {
+    if (lagRef.current > archiveDepth) { setLagSec(0); onLiveRef.current?.() }
+  }, [archiveDepth])
 
   // «смотреть с начала»: применяем один раз и сразу очищаем запрос
   useEffect(() => {
@@ -410,8 +417,8 @@ export function VideoPlayer({
       switch (e.code) {
         case 'Space': e.preventDefault(); togglePlay(); break
         // в эфире стрелки перематывают архив, в записи (мок) — сам файл
-        case 'ArrowLeft': forceLive ? stepArchive(-60) : seekBy(-10); break
-        case 'ArrowRight': forceLive ? stepArchive(60) : seekBy(10); break
+        case 'ArrowLeft': archiveAvailable ? stepArchive(-60) : seekBy(-10); break
+        case 'ArrowRight': archiveAvailable ? stepArchive(60) : seekBy(10); break
         case 'KeyM': applyMute(!mutedRef.current); break
         case 'KeyF': toggleFullscreen(); break
       }
@@ -419,7 +426,7 @@ export function VideoPlayer({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, seekBy, stepArchive, forceLive, toggleFullscreen, showControls, applyMute])
+  }, [togglePlay, seekBy, stepArchive, archiveAvailable, toggleFullscreen, showControls, applyMute])
 
   return (
     <div
@@ -533,7 +540,7 @@ export function VideoPlayer({
         )}
 
         {/* Архив: шкала текущей передачи в точке воспроизведения */}
-        {forceLive && prog && (
+        {archiveAvailable && prog && (
           <div className="mb-1.5">
             <div className="mb-0.5 flex items-baseline justify-between gap-2 text-[11px] tabular-nums text-white/70">
               <span>{fmtClock(prog.start)}</span>
@@ -560,7 +567,7 @@ export function VideoPlayer({
           </div>
         )}
 
-        {forceLive && (
+        {archiveAvailable && (
           <div className="mb-1 flex items-center gap-1 text-white">
             <button
               onClick={() => prog && seekTo(prog.start)}

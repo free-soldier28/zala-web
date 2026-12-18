@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { epgKeyFor, useChannels } from '../store/channels'
 import { useFavorites } from '../store/favorites'
 import { usePlayer } from '../store/player'
+import { measureArchiveDepth, readArchiveDepth } from '../api/real/archive'
 import type { Programme } from '../api'
 import { VideoPlayer } from '../components/player/VideoPlayer'
 import { ChannelPanel } from '../components/channels/ChannelPanel'
@@ -68,6 +69,18 @@ export function PlayerPage() {
   const now = day?.programmes.find((p) => p.start <= nowTs && p.stop > nowTs)
   const next = day?.programmes.find((p) => p.start > nowTs)
   const restOfDay = day?.programmes.filter((p) => p.stop > nowTs).slice(1, 8) ?? []
+
+  // реальная глубина архива у каждого канала своя — измеряем по потоку и кэшируем
+  const [archiveDepth, setArchiveDepth] = useState<number | undefined>(undefined)
+  useEffect(() => {
+    if (!channel || channel.source !== 'real') { setArchiveDepth(undefined); return }
+    let alive = true
+    setArchiveDepth(readArchiveDepth(channel.id))
+    void measureArchiveDepth(channel.id, channel.streamUrl).then((sec) => {
+      if (alive) setArchiveDepth(sec)
+    })
+    return () => { alive = false }
+  }, [channel?.id, channel?.source, channel?.streamUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!channel) {
     return <div className="grid h-full place-items-center text-ink-3">Загрузка каналов…</div>
@@ -145,6 +158,7 @@ export function PlayerPage() {
           title={channel.name}
           subtitle={now ? `${fmtTime(now.start)}–${fmtTime(now.stop)} · ${now.title}` : undefined}
           forceLive={channel.source === 'real'}
+          archiveSeconds={archiveDepth}
           programmes={day?.programmes}
           startAt={timeshiftStart}
           onLive={clearTimeshift}
@@ -174,7 +188,7 @@ export function PlayerPage() {
                     <p className="mt-1 line-clamp-2 text-xs leading-snug text-ink-2">{now.description}</p>
                   )}
                   {/* передача уже началась — можно включить с начала (архив) */}
-                  {now && channel.source === 'real' && nowTs - now.start > 60_000 && (
+                  {now && channel.source === 'real' && nowTs - now.start > 60_000 && (archiveDepth === undefined || nowTs - now.start < archiveDepth * 1000) && (
                     <button
                       onClick={() => setTimeshift(now.start)}
                       className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink-1 shadow-[inset_0_0_0_1px_theme(colors.surface-3)] transition hover:bg-surface-3 active:scale-95"
