@@ -1,6 +1,8 @@
 import type { Channel, EpgDay, Programme } from '../types'
 import { OTT, PACKAGES } from './channels'
+import { fetchProgramGenres, OTT_ORIGIN } from './genres'
 
+/** Поля ответа EPG/get_by_Chnnl (проверено на живом ответе 2026-12-18). */
 interface OttEpgItem {
   sdate?: string
   fdate?: string
@@ -8,18 +10,20 @@ interface OttEpgItem {
   id?: string
   eid?: string
   name?: string
+  /** описание передачи */
   desc?: string
+  /** НЕ описание, а маркер типа записи («EPG») */
   discr?: string
+  /** id жанра, имя — в справочнике ProgramGenre */
   genre?: string
-  genre_id?: string
+  /** id возрастного уровня (не сам рейтинг) */
   al?: string
   alSort?: string
+  /** постер/превью передачи: https://fe.svc.ott.zala.by/images/<clogo> */
+  clogo?: string
+  year?: string
+  country?: string
   isHD?: string | number
-  /** постер/превью передачи */
-  picture?: string
-  img?: string
-  image?: string
-  logo?: string
 }
 
 export interface OttEpgResponse {
@@ -33,39 +37,46 @@ function toMs(sec: string | undefined): number {
   return Number.isFinite(n) && n > 0 ? n * 1000 : 0
 }
 
-/** Возрастной рейтинг приходит строкой «16+»/«0+» или числом. */
-function toAge(v: string | number | undefined): number | undefined {
-  if (v === undefined || v === null || v === '') return undefined
-  const n = parseInt(String(v), 10)
-  return Number.isFinite(n) && n > 0 ? n : undefined
+/** Возрастной рейтинг в EPG зашит в название передачи: «Д/с "…" (12+)». */
+const AGE_IN_TITLE = /\s*\((\d{1,2})\+\)\s*$/
+
+/** Отдельные поля API приходят массивом вместо строки — приводим безопасно. */
+function asText(v: unknown): string {
+  if (Array.isArray(v)) return v.map(asText).filter(Boolean).join(', ')
+  return typeof v === 'string' ? v.trim() : ''
 }
 
-/** Постер передачи лежит в https://fe.svc.ott.zala.by/images/<path> */
 function epgImageUrl(raw: string | undefined): string | undefined {
   const s = (raw ?? '').trim()
   if (!s) return undefined
   if (/^https?:\/\//i.test(s)) return s
-  return `https://fe.svc.ott.zala.by/images/${s.replace(/^\/+/, '')}`
+  return `${OTT_ORIGIN}/images/${s.replace(/^\/+/, '')}`
 }
 
-function mapEpgItem(item: OttEpgItem, channelId: string): Programme | null {
-  const title = (item.name ?? '').trim()
-  if (!title) return null
+function mapEpgItem(item: OttEpgItem, channelId: string, genreNameById: Map<string, string>): Programme | null {
+  const rawTitle = asText(item.name)
+  if (!rawTitle) return null
   const start = toMs(item.sdate)
   const stop = toMs(item.fdate)
   if (!start || !stop || stop <= start) return null
-  const genre = (item.genre ?? '').trim()
+
+  // «(12+)» убираем из названия — рейтинг показываем отдельным бейджем
+  const age = AGE_IN_TITLE.exec(rawTitle)
+  const title = age ? rawTitle.replace(AGE_IN_TITLE, '').trim() : rawTitle
+  const genreId = asText(item.genre)
+  const genre = genreNameById.get(genreId) ?? ''
+
   return {
     id: item.id || item.eid || `${channelId}-${start}`,
     channelId,
     title,
-    // жанр из API; если не отдали — нейтральная подпись вместо пустоты
+    // жанр из справочника; если не нашли — нейтральная подпись вместо id
     genre: genre || 'Общие',
     start,
     stop,
-    description: (item.desc ?? item.discr ?? '').trim() || undefined,
-    ageRating: toAge(item.al ?? item.alSort),
-    imageUrl: epgImageUrl(item.picture ?? item.img ?? item.image),
+    description: asText(item.desc) || undefined,
+    ageRating: age ? Number(age[1]) : undefined,
+    imageUrl: epgImageUrl(item.clogo),
   }
 }
 
@@ -95,6 +106,10 @@ export async function fetchOttEpg(channel: Channel, date: Date, signal?: AbortSi
   const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
   const startUnix = Math.floor(dayStart / 1000)
 
+  // справочник жанров нужен, чтобы превратить id в название; грузим параллельно
+  // с EPG и не даём ему уронить выдачу, если он недоступен
+  const genres = fetchProgramGenres().catch(() => new Map<string, string>())
+
   for (const loc of candidateLocs()) {
     try {
       const url = `${OTT}/CacheClientJson/json/EPG/get_by_Chnnl?channelId=${encodeURIComponent(channel.id)}&locationId=${loc}&startUnixDt=${startUnix}&from=0&to=9999&lang=RUS`
@@ -102,9 +117,10 @@ export async function fetchOttEpg(channel: Channel, date: Date, signal?: AbortSi
       if (!res.ok) continue
       const json = (await res.json()) as OttEpgResponse
       const list = Array.isArray(json.epg_list) ? json.epg_list : []
+      const genreNameById = await genres
 
       const programmes = list
-        .map((it) => mapEpgItem(it, channel.id))
+        .map((it) => mapEpgItem(it, channel.id, genreNameById))
         .filter((p): p is Programme => p !== null)
         .filter((p) => p.stop > dayStart)
         .sort((a, b) => a.start - b.start)

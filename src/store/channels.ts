@@ -38,7 +38,7 @@ const inFlight = new Set<string>()
 const attempts = new Map<string, number>()
 
 const CH_CACHE = 'channels.v1'
-const EPG_CACHE = 'epg.v1'
+const EPG_CACHE = 'epg.v2'
 /** Список каналов считаем свежим 10 минут — реже не нужно. */
 const CHANNELS_FRESH_MS = 10 * 60 * 1000
 /** Программа дня обновляется редко; вчерашние/прошедшие дни храним всегда. */
@@ -73,6 +73,8 @@ function hydrateEpg(): Map<string, EpgDay> {
     const last = entry.day.programmes[entry.day.programmes.length - 1]
     const isPastDay = !last || last.stop < now
     if (!isPastDay && now - entry.at > EPG_FRESH_MS) continue
+    // пустой день — это неудачная попытка, а не «программы нет»: пропускаем
+    if (!entry.day.programmes.length) continue
     map.set(key, entry.day)
     epgStamps.set(key, entry.at)
   }
@@ -90,6 +92,7 @@ function scheduleEpgPersist(): void {
     // программу демо-каналов не храним: у них другие id и она мусорит в кэше
     if (state.channels[0]?.source !== 'real') return
     const entries = [...state.epgByChannelDate.entries()]
+      .filter(([, day]) => day.programmes.length > 0)
       .map(([key, day]) => [key, { at: epgStamps.get(key) ?? Date.now(), day }] as const)
       .sort((a, b) => b[1].at - a[1].at)
       .slice(0, EPG_CACHE_LIMIT)

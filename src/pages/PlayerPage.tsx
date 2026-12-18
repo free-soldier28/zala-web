@@ -238,7 +238,9 @@ function ProgrammeRow({ p, highlighted }: { p: Programme; highlighted?: boolean 
           {p.title}
         </span>
         {p.genre && p.genre !== 'Общие' && (
-          <span className="hidden shrink-0 text-xs text-ink-3 sm:inline">{p.genre}</span>
+          <span className="hidden max-w-40 shrink-0 truncate text-xs text-ink-3 sm:inline" title={p.genre}>
+            {p.genre}
+          </span>
         )}
         {p.ageRating ? <span className="shrink-0 text-xs text-ink-3">{p.ageRating}+</span> : <span className="w-4 shrink-0" />}
         {hasDetails && (
