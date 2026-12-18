@@ -24,7 +24,7 @@ type Panel = 'none' | 'controls' | 'channels' | 'programme' | 'menu'
  */
 export function TvPlayer() {
   const t = useT()
-  const { channel, now, next, programmes, restOfDay, archiveDepth } = useCurrentChannel()
+  const { channel, now, programmes, restOfDay, archiveDepth } = useCurrentChannel()
   const setChannel = usePlayer((s) => s.setChannel)
   const channels = useChannelList()
   const [panel, setPanel] = useState<Panel>('none')
@@ -73,7 +73,6 @@ export function TvPlayer() {
     <TvStage
       channel={channel}
       now={now}
-      next={next}
       programmes={programmes}
       restOfDay={restOfDay}
       archiveDepth={archiveDepth}
@@ -93,7 +92,7 @@ export function TvPlayer() {
 interface StageProps {
   channel: Channel
   now?: Programme
-  next?: Programme
+
   programmes: Programme[]
   restOfDay: Programme[]
   archiveDepth: number | undefined
@@ -110,7 +109,7 @@ interface StageProps {
 
 /** Развёртка экрана: один обработчик клавиш раздаёт их по открытым панелям. */
 function TvStage({
-  channel, now, next, programmes, restOfDay, archiveDepth,
+  channel, now, programmes, restOfDay, archiveDepth,
   panel, setPanel, infoUntil, infoClosing, focusResetKey, stepChannel, closePanel, showInfo,
 }: StageProps) {
   const t = useT()
@@ -191,7 +190,7 @@ function TvStage({
     apiRef.current = api
     return (
       <>
-        {infoUntil > 0 && <InfoCard channel={channel} now={now} next={next} ending={infoClosing} />}
+        {infoUntil > 0 && <InfoCard channel={channel} now={now} ending={infoClosing} />}
 
         {panel === 'controls' && (
           <ControlBar
@@ -236,7 +235,7 @@ function TvStage({
         <p className="pointer-events-none absolute bottom-[1.5%] right-[5%] z-30 text-[0.95em] text-white/55">{hint}</p>
       </>
     )
-  }, [channel, now, next, panel, programmes, restOfDay, infoUntil, infoClosing, focusResetKey,
+  }, [channel, now, panel, programmes, restOfDay, infoUntil, infoClosing, focusResetKey,
       closePanel, openChannels, openProgramme, openMenu, toggleFullscreen, hint, setPanel, setTimeshift])
 
   return (

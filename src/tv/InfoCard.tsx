@@ -4,52 +4,54 @@ import { fmtTime, useT } from '../i18n'
 interface Props {
   channel: Channel
   now?: Programme
-  next?: Programme
-  /** задержка окончания: плашка висит после переключения канала и гаснет */
+  /** задержка окончания: полоска висит после переключения канала и гаснет */
   ending?: boolean
 }
 
 /**
- * Плашка канала поверх видео: номер, логотип, название и что идёт сейчас.
- * Показывается на несколько секунд после переключения канала.
+ * Полоска канала поверх видео. Время и передача — в чёрной полосе сверху
+ * (letterbox видео), значок и название канала — в правом верхнем углу.
+ * Лёгкий градиент сверху держит текст читаемым и без полосы.
  */
-export function InfoCard({ channel, now, next, ending = false }: Props) {
+export function InfoCard({ channel, now, ending = false }: Props) {
   const t = useT()
 
   return (
     <div
-      className={`absolute left-[5%] top-[7%] max-w-[90%] rounded-[0.6rem] bg-black/75 p-[1.1em_1.4em] backdrop-blur-sm transition-opacity duration-500 ${
+      className={`pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-[1.2em] bg-gradient-to-b from-black/80 via-black/40 to-transparent px-[4%] pb-[1em] pt-[1%] transition-opacity duration-500 ${
         ending ? 'opacity-0' : 'opacity-100'
       }`}
     >
-      <div className="flex items-center gap-[0.8em]">
+      {/* что идёт — в полоске сверху */}
+      <span className="min-w-0 truncate text-[1.05em] text-white/90">
+        {now ? (
+          <>
+            <span className="font-mono tabular-nums text-white/60">
+              {fmtTime(now.start)}–{fmtTime(now.stop)}{' '}
+            </span>
+            {now.title}
+          </>
+        ) : (
+          t('channels')
+        )}
+      </span>
+
+      {/* канал — правый верхний угол */}
+      <span className="flex shrink-0 items-center gap-[0.5em]">
         {channel.logoUrl && (
           <img
             src={channel.logoUrl}
             alt=""
-            className="h-[3.2em] w-[3.2em] shrink-0 object-contain"
+            className="h-[1.5em] w-[1.5em] object-contain"
             onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
           />
         )}
-        <span className="font-mono text-[1.1em] tabular-nums text-white/60">{channel.number}</span>
-        <span className="text-[1.5em] font-bold leading-tight text-white">{channel.name}</span>
+        <span className="font-mono text-[0.95em] tabular-nums text-white/60">{channel.number}</span>
+        <span className="text-[1.15em] font-bold leading-tight text-white">{channel.name}</span>
         {channel.hd && (
-          <span className="rounded-[0.3em] bg-white/15 px-[0.45em] py-[0.1em] text-[0.8em] font-bold text-white">HD</span>
+          <span className="rounded-[0.3em] bg-white/15 px-[0.4em] py-[0.05em] text-[0.75em] font-bold text-white">HD</span>
         )}
-      </div>
-      {now ? (
-        <p className="mt-[0.45em] truncate text-[1.05em] text-white/85">
-          <span className="font-mono tabular-nums text-white/55">{fmtTime(now.start)} </span>
-          {now.title}
-        </p>
-      ) : (
-        <p className="mt-[0.45em] text-[1.05em] text-white/50">{t('channels')}</p>
-      )}
-      {next && (
-        <p className="mt-[0.15em] truncate text-[0.9em] text-white/55">
-          {t('next')}: <span className="font-mono tabular-nums">{fmtTime(next.start)}</span> {next.title}
-        </p>
-      )}
+      </span>
     </div>
   )
 }
