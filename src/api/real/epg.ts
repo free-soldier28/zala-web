@@ -11,9 +11,15 @@ interface OttEpgItem {
   desc?: string
   discr?: string
   genre?: string
+  genre_id?: string
   al?: string
   alSort?: string
   isHD?: string | number
+  /** постер/превью передачи */
+  picture?: string
+  img?: string
+  image?: string
+  logo?: string
 }
 
 export interface OttEpgResponse {
@@ -27,20 +33,39 @@ function toMs(sec: string | undefined): number {
   return Number.isFinite(n) && n > 0 ? n * 1000 : 0
 }
 
+/** Возрастной рейтинг приходит строкой «16+»/«0+» или числом. */
+function toAge(v: string | number | undefined): number | undefined {
+  if (v === undefined || v === null || v === '') return undefined
+  const n = parseInt(String(v), 10)
+  return Number.isFinite(n) && n > 0 ? n : undefined
+}
+
+/** Постер передачи лежит в https://fe.svc.ott.zala.by/images/<path> */
+function epgImageUrl(raw: string | undefined): string | undefined {
+  const s = (raw ?? '').trim()
+  if (!s) return undefined
+  if (/^https?:\/\//i.test(s)) return s
+  return `https://fe.svc.ott.zala.by/images/${s.replace(/^\/+/, '')}`
+}
+
 function mapEpgItem(item: OttEpgItem, channelId: string): Programme | null {
   const title = (item.name ?? '').trim()
   if (!title) return null
   const start = toMs(item.sdate)
   const stop = toMs(item.fdate)
   if (!start || !stop || stop <= start) return null
+  const genre = (item.genre ?? '').trim()
   return {
     id: item.id || item.eid || `${channelId}-${start}`,
     channelId,
     title,
-    genre: 'Общие',
+    // жанр из API; если не отдали — нейтральная подпись вместо пустоты
+    genre: genre || 'Общие',
     start,
     stop,
-    description: (item.desc ?? '').trim() || undefined,
+    description: (item.desc ?? item.discr ?? '').trim() || undefined,
+    ageRating: toAge(item.al ?? item.alSort),
+    imageUrl: epgImageUrl(item.picture ?? item.img ?? item.image),
   }
 }
 

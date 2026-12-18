@@ -28,6 +28,8 @@ export interface Programme {
   stop: number
   description?: string
   ageRating?: number
+  /** постер передачи (если отдаёт API) */
+  imageUrl?: string
 }
 
 export interface EpgDay {

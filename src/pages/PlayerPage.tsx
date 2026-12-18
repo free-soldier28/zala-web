@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { epgKeyFor, useChannels } from '../store/channels'
 import { useFavorites } from '../store/favorites'
 import { usePlayer } from '../store/player'
+import type { Programme } from '../api'
 import { VideoPlayer } from '../components/player/VideoPlayer'
 import { ChannelPanel } from '../components/channels/ChannelPanel'
 import { ChannelLogo } from '../components/channels/ChannelLogo'
@@ -149,10 +150,24 @@ export function PlayerPage() {
             {epgPending ? (
               <PendingLines widths={['62%', '38%']} />
             ) : (
-              <>
-                <p className="text-[13px] font-semibold text-ink-1">{now?.title ?? '—'}</p>
-                {now && <p className="mt-0.5 text-sm tabular-nums text-ink-3">{fmtTime(now.start)} – {fmtTime(now.stop)}</p>}
-              </>
+              <div className="flex gap-3">
+                {now?.imageUrl && (
+                  <img
+                    src={now.imageUrl}
+                    alt=""
+                    loading="lazy"
+                    className="h-16 w-24 shrink-0 rounded-lg bg-surface-2 object-cover"
+                    onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
+                  />
+                )}
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold text-ink-1">{now?.title ?? '—'}</p>
+                  {now && <p className="mt-0.5 text-sm tabular-nums text-ink-3">{fmtTime(now.start)} – {fmtTime(now.stop)}</p>}
+                  {now?.description && (
+                    <p className="mt-1 line-clamp-2 text-xs leading-snug text-ink-2">{now.description}</p>
+                  )}
+                </div>
+              </div>
             )}
           </div>
           <div className="rounded-xl bg-surface-1 p-4 shadow-[inset_0_0_0_1px_theme(colors.surface-3)]">
@@ -192,20 +207,66 @@ export function PlayerPage() {
               <p className="px-4 py-6 text-center text-sm text-ink-3">Программа недоступна</p>
             )}
             {restOfDay.map((p, i) => (
-              <div
-                key={p.id}
-                className={`flex items-baseline gap-4 border-t border-surface-2 px-4 py-2.5 first:border-0 hover:bg-surface-2 ${
-                  i === 0 ? 'bg-highlight' : ''
-                }`}
-              >
-                <span className="w-12 shrink-0 text-sm tabular-nums text-ink-3">{fmtTime(p.start)}</span>
-                <span className={`truncate text-sm ${i === 0 ? 'font-semibold text-ink-1' : 'text-ink-2'}`}>{p.title}</span>
-                {p.ageRating ? <span className="ml-auto shrink-0 text-xs text-ink-3">{p.ageRating}+</span> : <span className="ml-auto" />}
-              </div>
+              <ProgrammeRow key={p.id} p={p} highlighted={i === 0} />
             ))}
           </div>
         </section>
       </main>
+    </div>
+  )
+}
+
+/** Строка программы: название + жанр/рейтинг, описание раскрывается по клику. */
+function ProgrammeRow({ p, highlighted }: { p: Programme; highlighted?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const hasDetails = Boolean(p.description || (p.genre && p.genre !== 'Общие'))
+
+  return (
+    <div
+      className={`border-t border-surface-2 first:border-0 hover:bg-surface-2 ${
+        highlighted ? 'bg-highlight' : ''
+      }`}
+    >
+      <button
+        type="button"
+        onClick={() => hasDetails && setOpen((v) => !v)}
+        aria-expanded={open}
+        className={`flex w-full items-baseline gap-4 px-4 py-2.5 text-left ${hasDetails ? 'cursor-pointer' : 'cursor-default'}`}
+      >
+        <span className="w-12 shrink-0 text-sm tabular-nums text-ink-3">{fmtTime(p.start)}</span>
+        <span className={`min-w-0 flex-1 truncate text-sm ${highlighted ? 'font-semibold text-ink-1' : 'text-ink-2'}`}>
+          {p.title}
+        </span>
+        {p.genre && p.genre !== 'Общие' && (
+          <span className="hidden shrink-0 text-xs text-ink-3 sm:inline">{p.genre}</span>
+        )}
+        {p.ageRating ? <span className="shrink-0 text-xs text-ink-3">{p.ageRating}+</span> : <span className="w-4 shrink-0" />}
+        {hasDetails && (
+          <svg
+            viewBox="0 0 24 24"
+            className={`h-3.5 w-3.5 shrink-0 fill-none stroke-ink-3 transition-transform ${open ? 'rotate-180' : ''}`}
+            strokeWidth="2.2"
+          >
+            <path d="m6 9 6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
+      </button>
+      {open && (p.description || p.imageUrl) && (
+        <div className="flex gap-4 px-4 pb-3 pl-20">
+          {p.imageUrl && (
+            <img
+              src={p.imageUrl}
+              alt=""
+              loading="lazy"
+              className="h-20 w-32 shrink-0 rounded-lg bg-surface-2 object-cover"
+              onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
+            />
+          )}
+          {p.description && (
+            <p className="min-w-0 text-[13px] leading-relaxed text-ink-2">{p.description}</p>
+          )}
+        </div>
+      )}
     </div>
   )
 }
