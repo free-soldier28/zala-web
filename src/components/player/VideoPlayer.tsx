@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 import type Hls from 'hls.js'
+import { castChannel, loadCast, type CastContext } from '../../cast'
 
 interface Props {
   src: string
@@ -7,6 +8,18 @@ interface Props {
   subtitle?: string
   /** канал всегда в прямом эфире: без промотки/прогресса */
   forceLive?: boolean
+}
+
+/** Минимальный набор полей Remote Playback API (есть не во всех браузерах). */
+interface RemotePlaybackLike extends EventTarget {
+  state: 'disconnected' | 'connecting' | 'connected'
+  prompt(): Promise<void>
+}
+
+type VideoWithRemote = HTMLVideoElement & {
+  remote?: RemotePlaybackLike
+  webkitShowPlaybackTargetPicker?: () => void
+  webkitCurrentPlaybackTargetIsWireless?: boolean
 }
 
 const MUTE_KEY = 'zala-web.muted'
@@ -59,6 +72,49 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
   const [controlsVisible, setControlsVisible] = useState(true)
   const [live, setLive] = useState(forceLive)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  // трансляция на ТВ: Google Cast (Chromecast), иначе AirPlay/Remote Playback
+  const [castCtx, setCastCtx] = useState<CastContext | null>(null)
+  const [canCast, setCanCast] = useState(false)
+  const [casting, setCasting] = useState(false)
+  /** какой адрес уже отдан приёмнику — чтобы не перезагружать тот же канал */
+  const castedUrlRef = useRef<string | null>(null)
+
+  // --- доступность трансляции на ТВ ---
+  // Cast SDK (gstatic) грузим только по нажатию кнопки, чтобы не тянуть
+  // полмегабайта чужих скриптов на каждый запуск плеера
+  useEffect(() => {
+    const v = videoRef.current as VideoWithRemote | null
+    if (!v) return
+    const airplay = typeof v.webkitShowPlaybackTargetPicker === 'function'
+    const remotePlayback = Boolean(v.remote?.prompt)
+    setCanCast(airplay || remotePlayback)
+  }, [])
+
+  // статус сессии Cast: пока идёт трансляция, локально не играем
+  useEffect(() => {
+    if (!castCtx) return
+    const onSessionChange = () => {
+      const active = Boolean(castCtx.getCurrentSession())
+      setCasting(active)
+      if (active) videoRef.current?.pause()
+    }
+    castCtx.addEventListener('SESSION_STATE_CHANGED', onSessionChange)
+    onSessionChange()
+    return () => castCtx.removeEventListener('SESSION_STATE_CHANGED', onSessionChange)
+  }, [castCtx])
+
+  // переключили канал во время трансляции — отправляем приёмнику новый поток
+  useEffect(() => {
+    if (!castCtx || !casting) return
+    if (castedUrlRef.current === src) return
+    const session = castCtx.getCurrentSession()
+    if (!session) return
+    castedUrlRef.current = src
+    void session.loadMedia({
+      media: { contentId: src, contentType: 'application/x-mpegURL', streamType: 'LIVE', metadata: { type: 0, title } },
+      autoplay: true,
+    }).catch(() => { /* приёмник не принял поток — остаёмся на текущем */ })
+  }, [src, title, casting, castCtx])
 
   // --- HLS attach ---
   // hls.js подгружается отдельным чанком: интерфейс и программа канала
@@ -182,6 +238,47 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
     else void el.requestFullscreen()
   }, [])
 
+  /** Отдать поток телевизору: Google Cast, иначе Remote Playback / AirPlay. */
+  const castToDevice = useCallback(async () => {
+    // 1) Google Cast: приёмник сам скачает HLS по ссылке (как в YouTube)
+    const ctx = castCtx ?? (await loadCast())
+    if (ctx) {
+      if (!castCtx) setCastCtx(ctx)
+      try {
+        await castChannel(ctx, src, title)
+        castedUrlRef.current = src
+        setCasting(true)
+        videoRef.current?.pause()
+        return
+      } catch {
+        // устройство не выбрали или приёмник отказался — пробуем AirPlay
+      }
+    }
+
+    // 2) AirPlay и Remote Playback: элементу нужен прямой URL, а не MSE-поток hls.js
+    const v = videoRef.current as VideoWithRemote | null
+    if (!v) return
+
+    const nativeHls = v.canPlayType('application/vnd.apple.mpegurl') !== ''
+    if (nativeHls && v.currentSrc !== src) {
+      hlsRef.current?.destroy()
+      hlsRef.current = null
+      v.src = src
+      v.muted = mutedRef.current
+      void v.play().catch(() => setPlaying(false))
+    }
+
+    if (v.remote?.prompt) {
+      try {
+        await v.remote.prompt()
+      } catch {
+        // пикер закрыли или подходящих устройств нет
+      }
+      return
+    }
+    v.webkitShowPlaybackTargetPicker?.()
+  }, [castCtx, src, title])
+
   const seekBy = useCallback((delta: number) => {
     const v = videoRef.current
     if (!v || !Number.isFinite(v.duration)) return
@@ -219,6 +316,8 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
         className="h-full w-full object-contain"
         playsInline
         autoPlay
+        // AirPlay доступен только если элемент это разрешает
+        {...{ 'x-webkit-airplay': 'allow' }}
       />
 
       {/* Браузер заблокировал автоплей со звуком — предлагаем включить */}
@@ -270,6 +369,11 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
               Live
             </span>
           )}
+          {casting && (
+            <span className="rounded-md bg-white/15 px-2 py-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-white backdrop-blur">
+              На ТВ
+            </span>
+          )}
           <div>
             <p className="text-sm font-semibold text-white">{title}</p>
             {subtitle && <p className="text-xs text-white/75">{subtitle}</p>}
@@ -315,9 +419,22 @@ export function VideoPlayer({ src, title, subtitle, forceLive = false }: Props) 
             className="w-24 accent-white"
             aria-label="Громкость"
           />
-          <span className="ml-auto text-xs tabular-nums text-white/70">
+          {/* на узких экранах подпись не нужна — место занимают кнопки */}
+          <span className="ml-auto hidden text-xs tabular-nums text-white/70 sm:inline">
             {live ? 'Прямой эфир' : `${fmt(time)} / ${fmt(duration)}`}
           </span>
+          {canCast && (
+            <button
+              onClick={castToDevice}
+              className={`rounded-lg p-1.5 transition hover:bg-white/10 ${casting ? 'bg-white/15 text-white' : ''}`}
+              aria-label={casting ? 'Идёт трансляция на телевизор' : 'Транслировать на телевизор'}
+              title={casting ? 'Трансляция на телевизор' : 'Транслировать на телевизор'}
+            >
+              <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
+                <path d="M3 18v3h3a3 3 0 0 0-3-3zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 3 10zm18-6H3a2 2 0 0 0-2 2v2h2V6h18v12h-8v2h8a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z" />
+              </svg>
+            </button>
+          )}
           <button onClick={toggleFullscreen} className="rounded-lg p-1.5 hover:bg-white/10" aria-label="Полный экран">
             <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M7 14H5v5h5v-2H7zM5 10h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z" /></svg>
           </button>
