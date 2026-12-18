@@ -34,7 +34,9 @@ export function ProgrammePanel({ programmes, apiRef, onSelect }: Props) {
   }
   apiRef.current = { handleKey }
 
-  useEffect(() => () => { apiRef.current = null }) // eslint-disable-line react-hooks/exhaustive-deps
+  // размонтирование снимает handle; пустой массив — иначе cleanup после
+  // каждого рендера обнулял бы handle и клавиши уходили мимо панели
+  useEffect(() => () => { apiRef.current = null }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div
