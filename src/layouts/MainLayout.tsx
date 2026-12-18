@@ -4,6 +4,7 @@ import { useTheme } from '../store/theme'
 import { InstallPrompt } from '../components/ui/InstallPrompt'
 import { LangSwitch } from '../components/ui/LangSwitch'
 import { useT } from '../i18n'
+import { useTvMode } from '../tv/mode'
 
 export type Route = 'player' | 'epg' | 'tv-probe'
 
@@ -80,6 +81,17 @@ export function MainLayout({ route, navigate, children }: { route: Route; naviga
         <div className="ml-auto flex items-center gap-1">
           <LangSwitch />
           <InstallPrompt />
+          <button
+            onClick={() => useTvMode.getState().setMode(useTvMode.getState().mode === 'tv' ? 'desktop' : 'tv')}
+            className="rounded-lg p-2 text-ink-3 transition hover:bg-surface-2 hover:text-ink-1"
+            aria-label={t('tvMode')}
+            title={t('tvMode')}
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5 fill-none stroke-current" strokeWidth="2">
+              <rect x="2" y="4" width="20" height="13" rx="2" />
+              <path d="M8 21h8m-4-4v4" strokeLinecap="round" />
+            </svg>
+          </button>
           <button
             onClick={toggleTheme}
             className="rounded-lg p-2 text-ink-3 transition hover:bg-surface-2 hover:text-ink-1"
