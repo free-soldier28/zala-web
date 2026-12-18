@@ -48,7 +48,7 @@ export function MainLayout({ route, navigate, children }: { route: Route; naviga
           </span>
 
           {/* подпись под логотипом */}
-          <span className="absolute -bottom-2 left-11 flex items-center gap-1 text-[9px] font-bold uppercase tracking-[0.14em] text-ink-3">
+          <span className="absolute -bottom-2 left-1 flex items-center gap-1 text-[9px] font-bold uppercase tracking-[0.14em] text-ink-3">
             <span className={`h-1 w-1 rounded-full ${actualSource === 'real' ? 'bg-live' : 'bg-ink-3'}`} />
             {actualSource === 'real' ? 'live' : 'demo'}
           </span>
