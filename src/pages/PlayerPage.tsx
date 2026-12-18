@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { epgKeyFor, useChannels } from '../store/channels'
 import { useFavorites } from '../store/favorites'
 import { usePlayer } from '../store/player'
@@ -60,15 +60,40 @@ export function PlayerPage() {
 
   const channel = channels.find((c) => c.id === currentChannelId)
 
+  // программа нужна за три дня: вчера — для перемотки по архиву через полночь,
+  // завтра — чтобы «Далее» работало, когда идёт последняя передача дня
+  const dayDates = useMemo(() => {
+    const base = new Date(nowTs)
+    const shift = (delta: number) => {
+      const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + delta)
+      d.setHours(0, 0, 0, 0)
+      return d
+    }
+    return { prev: shift(-1), today: shift(0), next: shift(1) }
+  }, [nowTs])
+
+  useEffect(() => {
+    if (!channel || channel.source !== 'real') return
+    void ensureEpg(channel, dayDates.prev)
+    void ensureEpg(channel, dayDates.next)
+  }, [channel, dayDates, ensureEpg])
+
   // подписка на epgMap обязательна: иначе программа, пришедшая из сети,
   // не отрисуется до следующего тика таймера (выглядело как «долго грузится»)
   const epgKey = channel ? epgKeyFor(channel.id, new Date()) : ''
   const day = channel ? (epgMap.get(epgKey) ?? ensureEpg(channel, new Date())) : undefined
   const epgPending = Boolean(channel) && !day && !epgSettled.has(epgKey)
+  const prevDay = channel ? epgMap.get(epgKeyFor(channel.id, dayDates.prev)) : undefined
+  const nextDay = channel ? epgMap.get(epgKeyFor(channel.id, dayDates.next)) : undefined
 
-  const now = day?.programmes.find((p) => p.start <= nowTs && p.stop > nowTs)
-  const next = day?.programmes.find((p) => p.start > nowTs)
-  const restOfDay = day?.programmes.filter((p) => p.stop > nowTs).slice(1, 8) ?? []
+  const programmes = [
+    ...(prevDay?.programmes ?? []),
+    ...(day?.programmes ?? []),
+    ...(nextDay?.programmes ?? []),
+  ]
+  const now = programmes.find((p) => p.start <= nowTs && p.stop > nowTs)
+  const next = programmes.find((p) => p.start > nowTs)
+  const restOfDay = programmes.filter((p) => p.stop > nowTs).slice(1, 8)
 
   // реальная глубина архива у каждого канала своя — измеряем по потоку и кэшируем
   const [archiveDepth, setArchiveDepth] = useState<number | undefined>(undefined)
@@ -159,7 +184,7 @@ export function PlayerPage() {
           subtitle={now ? `${fmtTime(now.start)}–${fmtTime(now.stop)} · ${now.title}` : undefined}
           forceLive={channel.source === 'real'}
           archiveSeconds={archiveDepth}
-          programmes={day?.programmes}
+          programmes={programmes}
           startAt={timeshiftStart}
           onLive={clearTimeshift}
         />

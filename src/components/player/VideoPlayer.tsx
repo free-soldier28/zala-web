@@ -505,13 +505,13 @@ export function VideoPlayer({
               На ТВ
             </span>
           )}
-          <div>
-            <p className="text-sm font-semibold text-white">{title}</p>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-white">{title}</p>
             {/* в архиве показываем передачу в точке воспроизведения, а не «сейчас» */}
             {archiveOn && prog ? (
-              <p className="text-xs text-white/75">{fmtClock(prog.start)}–{fmtClock(prog.stop)} · {prog.title}</p>
+              <p className="line-clamp-2 text-xs text-white/75">{fmtClock(prog.start)}–{fmtClock(prog.stop)} · {prog.title}</p>
             ) : (
-              subtitle && <p className="text-xs text-white/75">{subtitle}</p>
+              subtitle && <p className="line-clamp-2 text-xs text-white/75">{subtitle}</p>
             )}
           </div>
         </div>
