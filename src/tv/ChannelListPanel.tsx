@@ -125,8 +125,9 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
         ))}
       </div>
 
-      {/* строки каналов */}
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto py-[0.3em]">
+      {/* строки каналов; снизу запас, чтобы последняя строка и «ничего не найдено»
+          не уезжали под строку-подсказку пульта */}
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto py-[0.3em] pb-[3.5em]">
         {rows.map((c, i) => {
           const focused = i === rowIndex && zone === 'channels'
           return (

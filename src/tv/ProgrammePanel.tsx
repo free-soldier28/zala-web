@@ -44,7 +44,8 @@ export function ProgrammePanel({ programmes, apiRef, onSelect }: Props) {
       role="dialog"
       aria-label={t('channelSchedule')}
     >
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto py-[0.3em]">
+      {/* снизу запас, чтобы последняя передача не уходила под подсказку пульта */}
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto py-[0.3em] pb-[3.5em]">
         {programmes.map((p, i) => {
           const isPast = p.stop < Date.now()
           const isCurrent = p.start <= Date.now() && p.stop > Date.now()
