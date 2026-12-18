@@ -115,6 +115,8 @@ export function mapOttChannel(c: OttChannel, index: number, subjectNameById?: Ma
     streamUrl: streamUrl.replace(/^http:\/\//, 'https://'),
     logoUrl: ottLogoUrl(c.logo),
     source: 'real',
+    // признак «для взрослых» — только флаг isErotic из API
+    adult: String(c.isErotic) === '1',
   }
 }
 

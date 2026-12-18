@@ -204,7 +204,7 @@ export function EpgPage() {
                           // клик по уже прошедшей передаче — включаем её из архива
                           onClick={() => {
                             const fromArchive = p.stop <= Date.now()
-                            setChannel(channel.id, fromArchive ? p.start : null)
+                            setChannel(channel.id, fromArchive ? p.start : null, !channel.adult)
                             // архив смотрим в плеере — ведём туда
                             if (fromArchive) window.location.hash = '#/player'
                           }}

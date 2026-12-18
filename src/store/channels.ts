@@ -37,7 +37,8 @@ const inFlight = new Set<string>()
 /** Счётчик неудачных попыток: после трёх перестаём показывать «загрузку». */
 const attempts = new Map<string, number>()
 
-const CH_CACHE = 'channels.v1'
+// v2: в данных появился флаг adult — записи без него не используем
+const CH_CACHE = 'channels.v2'
 const EPG_CACHE = 'epg.v2'
 /** Список каналов считаем свежим 10 минут — реже не нужно. */
 const CHANNELS_FRESH_MS = 10 * 60 * 1000

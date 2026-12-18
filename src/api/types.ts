@@ -15,6 +15,8 @@ export interface Channel {
   logoUrl?: string
   /** откуда канал: мок или реальный API */
   source?: 'mock' | 'real'
+  /** канал для взрослых: не запоминаем его как последний */
+  adult?: boolean
 }
 
 export interface Programme {

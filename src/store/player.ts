@@ -22,7 +22,7 @@ interface PlayerState {
   /** с какого момента начать воспроизведение (мс) — «смотреть с начала»;
    *  null = прямой эфир */
   timeshiftStart: number | null
-  setChannel(id: string | null, startAt?: number | null): void
+  setChannel(id: string | null, startAt?: number | null, persist?: boolean): void
   setTimeshift(startAt: number | null): void
 }
 
@@ -30,8 +30,9 @@ export const usePlayer = create<PlayerState>((set) => ({
   // канал переживает перезагрузку страницы
   currentChannelId: loadChannel(),
   timeshiftStart: null,
-  setChannel: (id, startAt = null) => {
-    saveChannel(id)
+  // persist=false — канал не запоминаем (например, каналы для взрослых)
+  setChannel: (id, startAt = null, persist = true) => {
+    if (persist) saveChannel(id)
     set({ currentChannelId: id, timeshiftStart: startAt })
   },
   setTimeshift: (startAt) => set({ timeshiftStart: startAt }),

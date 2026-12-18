@@ -21,9 +21,9 @@ export function ChannelCard({ channel, now, showLiveDot = false }: Props) {
     <div
       role="button"
       tabIndex={0}
-      onClick={() => setChannel(channel.id)}
+      onClick={() => setChannel(channel.id, null, !channel.adult)}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setChannel(channel.id) }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setChannel(channel.id, null, !channel.adult) }
       }}
       className={`flex w-full cursor-pointer items-center gap-3 rounded-xl p-3 text-left transition ${
         active

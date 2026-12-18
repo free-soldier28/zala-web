@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { epgKeyFor, useChannels } from '../store/channels'
 import { useFavorites } from '../store/favorites'
 import { usePlayer } from '../store/player'
@@ -51,11 +51,18 @@ export function PlayerPage() {
 
   useEffect(() => { void load() }, [load])
 
+  // проверяем сохранённый канал один раз при старте: он мог исчезнуть из списка
+  // или оказаться «для взрослых» (такие мы не запоминаем, но старая запись могла остаться)
+  const validatedRef = useRef(false)
   useEffect(() => {
     if (!channels.length) return
-    // сохранённый канал мог исчезнуть из списка (например, после выхода из демо-режима)
-    if (currentChannelId && channels.some((c) => c.id === currentChannelId)) return
-    setChannel(channels[0].id)
+    const current = channels.find((c) => c.id === currentChannelId)
+    if (current && !current.adult) { validatedRef.current = true; return }
+    // взрослый канал, выбранный пользователем, — норма; из старого хранилища — заменяем
+    if (current && validatedRef.current) return
+    validatedRef.current = true
+    const fallback = channels.find((c) => !c.adult) ?? channels[0]
+    setChannel(fallback.id)
   }, [currentChannelId, channels, setChannel])
 
   const channel = channels.find((c) => c.id === currentChannelId)
