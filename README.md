@@ -38,15 +38,20 @@
 npm install
 npm run dev      # http://localhost:5180
 npm run build    # dist/ + manifest.webmanifest + sw.js
+npm test         # unit-тесты (Vitest)
 ```
 
 Для проверки service worker нужен HTTPS или localhost: `npm run build && npm run preview`.
+
+## Тесты
+
+Vitest покрывает логику без UI: разбор полей EPG (жанр, рейтинг, постер, поля-массивы), двоичный поиск глубины архива и его кэш, запоминание последнего канала (каналы для взрослых не запоминаются), запрет кэширования демо-фолбэка и фильтры каналов. Тесты лежат рядом с кодом (`*.test.ts`), браузерное окружение подменяется шимами из `src/test/setup.ts`.
 
 ## GitHub Pages
 
 - `vite.config.ts` использует `base: './'` — сборка работает из подкаталога.
 - Роутинг на хэшах (`#/epg`) — без 404 при обновлении страницы.
-- Workflow `.github/workflows/deploy.yml`: push в `main` → билд → Pages.
+- Workflow `.github/workflows/deploy.yml`: push в `main` → **тесты** → билд → Pages (упавший тест блокирует деплой).
   В настройках репозитория: **Settings → Pages → Source: GitHub Actions**.
 - Live: https://free-soldier28.github.io/zala-web/
 

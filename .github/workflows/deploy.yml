@@ -24,6 +24,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # тесты идут до сборки: упавший тест не должен уезжать на Pages
+      - run: npm test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:
