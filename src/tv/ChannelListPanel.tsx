@@ -31,6 +31,7 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
   const [catIndex, setCatIndex] = useState(0)
   const [rowIndex, setRowIndex] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
+  const catsRef = useRef<HTMLDivElement>(null)
 
   const cats = categories.length ? categories : [t('all')]
   const rows = useMemo(() => {
@@ -61,6 +62,13 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
       ?.scrollIntoView({ block: 'nearest' })
   }, [rowIndex, rows.length, open])
 
+  // выбранная категория в однострочной ленте всегда прокручена в видимую часть
+  useEffect(() => {
+    if (!open) return
+    catsRef.current?.querySelectorAll('[data-cat]')[Math.min(catIndex, cats.length - 1)]
+      ?.scrollIntoView({ block: 'nearest', inline: 'center' })
+  }, [catIndex, cats.length, open])
+
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
@@ -78,8 +86,8 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
    */
   const handleKey = (key: string): boolean => {
     if (zone === 'categories') {
-      if (key === 'ArrowUp') { setCatIndex((i) => Math.max(0, i - 1)); return true }
-      if (key === 'ArrowDown') { setCatIndex((i) => Math.min(cats.length - 1, i + 1)); return true }
+      if (key === 'ArrowUp') { setCatIndex((i) => Math.max(0, i - 1)); setRowIndex(0); return true }
+      if (key === 'ArrowDown') { setCatIndex((i) => Math.min(cats.length - 1, i + 1)); setRowIndex(0); return true }
       if (key === 'ArrowRight' || key === 'Enter' || key === ' ') { setZone('channels'); return true }
       return false
     }
@@ -105,15 +113,19 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
       role="dialog"
       aria-label={t('channelList')}
     >
-      {/* категории: компактные фишки в один-два ряда; если не влезли — прокрутка.
-          Не даём блоку занимать больше трети панели, иначе строки каналов не видны */}
-      <div className="max-h-[38%] shrink-0 overflow-y-auto border-b border-white/10 p-[0.6em] pb-[0.5em]">
-        <div className="flex flex-wrap gap-[0.35em]">
+      {/* категории — одна горизонтальная лента: список каналов получает
+          почти всю высоту панели, лента прокручивается к выбранной фишке */}
+      <div className="shrink-0 border-b border-white/10 px-[0.6em] py-[0.45em]">
+        <div
+          ref={catsRef}
+          className="flex flex-nowrap gap-[0.35em] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
           {cats.map((cat, i) => (
             <button
               key={cat}
-              onClick={() => { setCatIndex(i); setZone('channels') }}
-              className={`max-w-full truncate rounded-[0.35em] px-[0.6em] py-[0.2em] text-[0.9em] transition ${
+              data-cat={cat}
+              onClick={() => { setCatIndex(i); setRowIndex(0); setZone('channels') }}
+              className={`shrink-0 whitespace-nowrap rounded-[0.35em] px-[0.55em] py-[0.22em] text-[0.88em] transition ${
                 i === catIndex
                   ? zone === 'categories'
                     ? 'bg-white text-black ring-2 ring-white'
