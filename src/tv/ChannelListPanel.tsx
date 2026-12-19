@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from 'react'
 import type { Channel, Programme } from '../api'
 import { ChannelLogo } from '../components/channels/ChannelLogo'
 import { useFavorites } from '../store/favorites'
@@ -7,6 +7,59 @@ import { fmtTime, useT } from '../i18n'
 
 /** Каким способом список листается в данный момент. */
 export type ListZone = 'categories' | 'channels'
+
+/**
+ * Название канала в строке списка. Если не помещается, то в фокусе оно
+ * «бежит строкой»: пауза → плавный проход → пауза, скорость ~1.4em/с,
+ * вторая копия текста делает цикл бесшовным. Остальные строки обрезаются
+ * многоточием — бегут одновременно только выбранная (как в Apple TV/Netflix).
+ */
+function MarqueeText({ text, active }: { text: string; active: boolean }) {
+  const boxRef = useRef<HTMLSpanElement>(null)
+  const textRef = useRef<HTMLSpanElement>(null)
+  const [anim, setAnim] = useState<{ shift: number; gap: number; dur: number } | null>(null)
+
+  useLayoutEffect(() => {
+    if (!active) { setAnim(null); return }
+    const box = boxRef.current
+    if (!box) return
+    const measure = () => {
+      // ссылку берём заново: при включении анимации React переиспользует
+      // DOM-узел под обёртку, и замкнутая старая ссылка дала бы лишний сдвиг
+      const t = textRef.current
+      if (!t) return
+      const width = t.getBoundingClientRect().width
+      if (width - box.clientWidth <= 2) { setAnim(null); return }
+      const fs = parseFloat(getComputedStyle(box).fontSize) || 22
+      const gap = fs * 1.6
+      const shift = width + gap
+      // 80% цикла — равномерное движение, 20% — паузы на краях
+      const dur = shift / (fs * 1.4) / 0.8
+      setAnim({ shift, gap, dur })
+    }
+    measure()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null
+    ro?.observe(box)
+    return () => ro?.disconnect()
+  }, [active, text])
+
+  const motion = anim
+    ? ({ '--marquee-shift': `-${anim.shift}px`, gap: `${anim.gap}px`, animationDuration: `${anim.dur}s` } as CSSProperties)
+    : undefined
+
+  return (
+    <span ref={boxRef} className="block overflow-hidden whitespace-nowrap text-[1.05em] text-white">
+      {anim ? (
+        <span className="tv-marquee inline-flex" style={motion}>
+          <span ref={textRef} className="shrink-0">{text}</span>
+          <span className="shrink-0" aria-hidden>{text}</span>
+        </span>
+      ) : (
+        <span ref={textRef} className={active ? 'inline-block whitespace-nowrap' : 'block truncate'}>{text}</span>
+      )}
+    </span>
+  )
+}
 
 interface Props {
   open: boolean
@@ -159,7 +212,7 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
               <ChannelLogo channel={c} size="sm" />
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block font-mono text-[0.72em] tabular-nums text-white/45">{c.number}</span>
-                <span className="block truncate text-[1.05em] text-white">{c.name}</span>
+                <MarqueeText text={c.name} active={focused} />
               </span>
               {c.hd && <span className="shrink-0 rounded bg-white/15 px-[0.3em] text-[0.72em] font-bold">HD</span>}
             </div>
