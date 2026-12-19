@@ -19,14 +19,14 @@ export function ChannelLogo({ channel, size = 'md' }: { channel: Channel; size?:
 
   if (channel.logoUrl && !failed) {
     return (
-      <span className={`${sizeCls} grid shrink-0 place-items-center overflow-hidden rounded-xl bg-white/5`}>
+      <span className={`${sizeCls} grid shrink-0 place-items-center overflow-hidden rounded-xl`}>
         <img
           src={channel.logoUrl}
           alt={channel.name}
           loading="lazy"
-          // логотипы каналов часто белые квадратные плитки — скругляем картинку
-          // вместе с контейнером, иначе углы торчат за скруглённый фон
-          className="h-full w-full rounded-[inherit] object-contain p-1"
+          // без подложки и внутренних полей: логотип сам заполняет плитку,
+          // и на выделенной строке вокруг него нет лишней рамки другого цвета
+          className="h-full w-full rounded-[inherit] object-contain"
           onError={() => setFailed(true)}
         />
       </span>
