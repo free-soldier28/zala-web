@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { epgKeyFor, useChannels } from '../store/channels'
+import { useCallback, useState } from 'react'
+import { useCurrentChannel } from '../hooks/useCurrentChannel'
 import { useFavorites } from '../store/favorites'
 import { usePlayer } from '../store/player'
-import { measureArchiveDepth, readArchiveDepth } from '../api/real/archive'
 import type { Programme } from '../api'
 import { VideoPlayer } from '../components/player/VideoPlayer'
 import { ChannelPanel } from '../components/channels/ChannelPanel'
 import { ChannelLogo } from '../components/channels/ChannelLogo'
-import { fmtTime, useLang, useT } from '../i18n'
+import { fmtTime, useT } from '../i18n'
 
 /** Скелетон строк, пока программа канала в пути. */
 function PendingLines({ widths }: { widths: string[] }) {
@@ -25,94 +24,15 @@ function PendingLines({ widths }: { widths: string[] }) {
 }
 
 export function PlayerPage() {
-  const channels = useChannels((s) => s.channels)
-  const ensureEpg = useChannels((s) => s.ensureEpg)
-  const load = useChannels((s) => s.load)
-  const epgMap = useChannels((s) => s.epgByChannelDate)
-  const epgSettled = useChannels((s) => s.epgSettled)
-  const currentChannelId = usePlayer((s) => s.currentChannelId)
-  const setChannel = usePlayer((s) => s.setChannel)
-  const timeshiftStart = usePlayer((s) => s.timeshiftStart)
+  const { channel, now, next, programmes, restOfDay, epgPending, archiveDepth, nowTs } = useCurrentChannel()
   const setTimeshift = usePlayer((s) => s.setTimeshift)
+  const timeshiftStart = usePlayer((s) => s.timeshiftStart)
   // стабильная ссылка: плеер зовёт её при возврате в эфир
   const clearTimeshift = useCallback(() => setTimeshift(null), [setTimeshift])
   const favorites = useFavorites((s) => s.ids)
   const toggleFavorite = useFavorites((s) => s.toggle)
-  const [nowTs, setNowTs] = useState(Date.now())
   const [sheetOpen, setSheetOpen] = useState(false)
   const t = useT()
-  // при смене языка программу нужно запросить заново — даже если канал тот же
-  const lang = useLang((s) => s.lang)
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNowTs(Date.now()), 30_000)
-    return () => window.clearInterval(timer)
-  }, [])
-
-  useEffect(() => { void load() }, [load])
-
-  // проверяем сохранённый канал один раз при старте: он мог исчезнуть из списка
-  // или оказаться «для взрослых» (такие мы не запоминаем, но старая запись могла остаться)
-  const validatedRef = useRef(false)
-  useEffect(() => {
-    if (!channels.length) return
-    const current = channels.find((c) => c.id === currentChannelId)
-    if (current && !current.adult) { validatedRef.current = true; return }
-    // взрослый канал, выбранный пользователем, — норма; из старого хранилища — заменяем
-    if (current && validatedRef.current) return
-    validatedRef.current = true
-    const fallback = channels.find((c) => !c.adult) ?? channels[0]
-    setChannel(fallback.id)
-  }, [currentChannelId, channels, setChannel])
-
-  const channel = channels.find((c) => c.id === currentChannelId)
-
-  // программа нужна за три дня: вчера — для перемотки по архиву через полночь,
-  // завтра — чтобы «Далее» работало, когда идёт последняя передача дня
-  const dayDates = useMemo(() => {
-    const base = new Date(nowTs)
-    const shift = (delta: number) => {
-      const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + delta)
-      d.setHours(0, 0, 0, 0)
-      return d
-    }
-    return { prev: shift(-1), today: shift(0), next: shift(1) }
-  }, [nowTs])
-
-  useEffect(() => {
-    if (!channel || channel.source !== 'real') return
-    void ensureEpg(channel, dayDates.prev)
-    void ensureEpg(channel, dayDates.next)
-  }, [channel, dayDates, ensureEpg, lang])
-
-  // подписка на epgMap обязательна: иначе программа, пришедшая из сети,
-  // не отрисуется до следующего тика таймера (выглядело как «долго грузится»)
-  const epgKey = channel ? epgKeyFor(channel.id, new Date()) : ''
-  const day = channel ? (epgMap.get(epgKey) ?? ensureEpg(channel, new Date())) : undefined
-  const epgPending = Boolean(channel) && !day && !epgSettled.has(epgKey)
-  const prevDay = channel ? epgMap.get(epgKeyFor(channel.id, dayDates.prev)) : undefined
-  const nextDay = channel ? epgMap.get(epgKeyFor(channel.id, dayDates.next)) : undefined
-
-  const programmes = [
-    ...(prevDay?.programmes ?? []),
-    ...(day?.programmes ?? []),
-    ...(nextDay?.programmes ?? []),
-  ]
-  const now = programmes.find((p) => p.start <= nowTs && p.stop > nowTs)
-  const next = programmes.find((p) => p.start > nowTs)
-  const restOfDay = programmes.filter((p) => p.stop > nowTs).slice(1, 8)
-
-  // реальная глубина архива у каждого канала своя — измеряем по потоку и кэшируем
-  const [archiveDepth, setArchiveDepth] = useState<number | undefined>(undefined)
-  useEffect(() => {
-    if (!channel || channel.source !== 'real') { setArchiveDepth(undefined); return }
-    let alive = true
-    setArchiveDepth(readArchiveDepth(channel.id))
-    void measureArchiveDepth(channel.id, channel.streamUrl).then((sec) => {
-      if (alive) setArchiveDepth(sec)
-    })
-    return () => { alive = false }
-  }, [channel?.id, channel?.source, channel?.streamUrl]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!channel) {
     return <div className="grid h-full place-items-center text-ink-3">{t('loadingChannels')}</div>

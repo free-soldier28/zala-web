@@ -74,3 +74,34 @@ html:not(.dark) .shadow-\[inset_0_0_0_1px_theme\(colors\.surface-3\)\/0\.6\] {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* Бегущая строка длинного названия канала (ТВ-список): пауза в начале и в
+   конце, линейное движение; вторая копия текста даёт бесшовный цикл. */
+@keyframes tv-marquee {
+  0%, 10% { transform: translateX(0); }
+  90%, 100% { transform: translateX(var(--marquee-shift)); }
+}
+.tv-marquee {
+  animation: tv-marquee 8s linear infinite;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-marquee { animation: none; transform: none; }
+  .tv-marquee > :last-child { display: none; }
+}
+
+/* ── Телевизионный режим (html.tv) ────────────────────────────────────
+   Интерфейс под пульт: размеры задаются от ширины окна (1rem = 1/45 ширины),
+   поэтому на любой плотности пикселей шрифт и кнопки занимают одну долю
+   экрана. Курсор не нужен — прячем; ховеры не трогаем: у панели нет мыши,
+   а глобальная отмена подсветки сшибала и обычный фон кнопок. */
+html.tv {
+  font-size: calc(100vw / 45); /* 1920 → ~42px, 1280 → ~28px */
+}
+html.tv,
+html.tv * {
+  cursor: none !important;
+}
+html.tv body {
+  overflow: hidden;
+}

@@ -1,8 +1,37 @@
-import { useEffect, useRef, useState, useCallback } from 'react'
+import { useEffect, useRef, useState, useCallback, type ReactNode } from 'react'
 import type Hls from 'hls.js'
 import type { Programme } from '../../api'
 import { castChannel, loadCast, type CastContext } from '../../cast'
 import { fmtTime as fmtClock, useT } from '../../i18n'
+
+/** Состояние плеера и управление им — для внешних панелей (телевизионный интерфейс). */
+export interface PlayerApi {
+  playing: boolean
+  muted: boolean
+  /** браузер заблокировал звук — нужно предложить включить */
+  needUnmute: boolean
+  status: 'loading' | 'ready' | 'error'
+  /** это поток без перемотки (демо), а не живой эфир */
+  live: boolean
+  /** отставание от края эфира, с; 0 — прямой эфир */
+  lagSec: number
+  archiveOn: boolean
+  archiveAvailable: boolean
+  archiveDepth: number
+  /** передача в точке воспроизведения и позиция внутри неё */
+  prog?: Programme
+  progPos: number
+  progLen: number
+  togglePlay(): void
+  setMute(muted: boolean): void
+  /** включить звук, если браузер не дал стартовать со звуком */
+  unmute(): void
+  /** шаг по архиву, с (положительный — к эфиру) */
+  stepArchive(deltaSec: number): void
+  seekTo(ts: number): void
+  goLive(): void
+  toggleFullscreen(): void
+}
 
 interface Props {
   src: string
@@ -18,6 +47,10 @@ interface Props {
   startAt?: number | null
   /** игрок вернулся к прямому эфиру */
   onLive?: () => void
+  /** телевизионный режим: без мышиных контролов и хоткеев, видео занимает весь контейнер */
+  tv?: boolean
+  /** свои панели поверх видео: получают состояние плеера и управление им */
+  children?: (api: PlayerApi) => ReactNode
 }
 
 /** Глубина архива по умолчанию: у ZALA окно 48 часов. */
@@ -77,6 +110,8 @@ export function VideoPlayer({
   archiveSeconds,
   startAt,
   onLive,
+  tv = false,
+  children,
 }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -410,6 +445,8 @@ export function VideoPlayer({
 
   // --- hotkeys ---
   useEffect(() => {
+    // в телевизионном режиме кнопки стрелок принадлежат навигации по интерфейсу
+    if (tv) return
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       switch (e.code) {
@@ -424,12 +461,39 @@ export function VideoPlayer({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [togglePlay, seekBy, stepArchive, archiveAvailable, toggleFullscreen, showControls, applyMute])
+  }, [togglePlay, seekBy, stepArchive, archiveAvailable, toggleFullscreen, showControls, applyMute, tv])
+
+  const api: PlayerApi = {
+    playing,
+    muted,
+    needUnmute,
+    status,
+    live,
+    lagSec,
+    archiveOn,
+    archiveAvailable,
+    archiveDepth,
+    prog,
+    progPos,
+    progLen,
+    togglePlay,
+    setMute: applyMute,
+    unmute: () => {
+      void videoRef.current?.play()
+      applyMute(false)
+    },
+    stepArchive,
+    seekTo,
+    goLive: () => seekTo(Date.now()),
+    toggleFullscreen,
+  }
 
   return (
     <div
       ref={containerRef}
-      className="group relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-[inset_0_0_0_1px_theme(colors.surface-3)]"
+      className={`group relative w-full overflow-hidden bg-black ${
+        tv ? 'h-full' : 'aspect-video rounded-2xl shadow-[inset_0_0_0_1px_theme(colors.surface-3)]'
+      }`}
       style={{ background: 'radial-gradient(130% 100% at 50% -10%, rgba(35,43,53,.9) 0%, transparent 55%), #0c0f13' }}
       onMouseMove={showControls}
       onMouseLeave={() => setControlsVisible(playing ? false : true)}
@@ -445,7 +509,7 @@ export function VideoPlayer({
       />
 
       {/* Браузер заблокировал автоплей со звуком — предлагаем включить */}
-      {needUnmute && (
+      {!tv && needUnmute && (
         <button
           onClick={(e) => {
             e.stopPropagation()
@@ -472,7 +536,7 @@ export function VideoPlayer({
           </div>
         </div>
       )}
-      {!playing && status === 'ready' && (
+      {!tv && !playing && status === 'ready' && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center">
           <div className="grid h-16 w-16 place-items-center rounded-full bg-white/10 backdrop-blur transition group-hover:bg-white/20">
             <svg viewBox="0 0 24 24" className="ml-1 h-7 w-7 fill-ink-1"><path d="M8 5v14l11-7z" /></svg>
@@ -480,174 +544,181 @@ export function VideoPlayer({
         </div>
       )}
 
-      {/* Заголовок канала */}
-      <div
-        className={`pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-black/70 to-transparent p-4 transition-opacity ${
-          controlsVisible ? 'opacity-100' : 'opacity-0'
-        }`}
-      >
-        <div className="flex items-center gap-2.5">
-          {/* цвет — только у прямого эфира; в архиве бейдж нейтральный */}
-          {live && !archiveOn && (
-            <span className="rounded-md bg-live px-2 py-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-white shadow-[0_2px_10px_rgba(229,96,79,0.35)]">
-              Live
-            </span>
-          )}
-          {archiveOn && (
-            <span className="whitespace-nowrap rounded-md bg-white/15 px-2 py-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-white backdrop-blur">
-              {t('archive')} · −{fmt(lagSec)}
-            </span>
-          )}
-          {casting && (
-            <span className="rounded-md bg-white/15 px-2 py-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-white backdrop-blur">
-              {t('onTv')}
-            </span>
-          )}
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold text-white">{title}</p>
-            {/* в архиве показываем передачу в точке воспроизведения, а не «сейчас» */}
-            {archiveOn && prog ? (
-              <p className="line-clamp-2 text-xs text-white/75">{fmtClock(prog.start)}–{fmtClock(prog.stop)} · {prog.title}</p>
-            ) : (
-              subtitle && <p className="line-clamp-2 text-xs text-white/75">{subtitle}</p>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Контролы */}
-      <div
-        className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-4 pb-3 pt-8 transition-opacity ${
-          controlsVisible ? 'opacity-100' : 'opacity-0'
-        }`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {!live && (
-          <input
-            type="range"
-            min={0}
-            max={duration || 0}
-            step={1}
-            value={time}
-            onChange={(e) => {
-              const v = videoRef.current
-              if (v) v.currentTime = Number(e.target.value)
-            }}
-            className="mb-2 w-full accent-white"
-          />
-        )}
-
-        {/* Архив: шкала текущей передачи в точке воспроизведения */}
-        {archiveAvailable && prog && (
-          <div className="mb-1.5">
-            <div className="mb-0.5 flex items-baseline justify-between gap-2 text-[11px] tabular-nums text-white/70">
-              <span>{fmtClock(prog.start)}</span>
-              <span className="min-w-0 flex-1 truncate text-center text-white/85">{prog.title}</span>
-              <span>{fmtClock(prog.stop)}</span>
+      {/* мышиные контролы: в телевизионном режиме их заменяет внешняя панель (children) */}
+      {!tv && (
+        <>
+          {/* Заголовок канала */}
+          <div
+            className={`pointer-events-none absolute inset-x-0 top-0 bg-gradient-to-b from-black/70 to-transparent p-4 transition-opacity ${
+              controlsVisible ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              {/* цвет — только у прямого эфира; в архиве бейдж нейтральный */}
+              {live && !archiveOn && (
+                <span className="rounded-md bg-live px-2 py-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-white shadow-[0_2px_10px_rgba(229,96,79,0.35)]">
+                  Live
+                </span>
+              )}
+              {archiveOn && (
+                <span className="whitespace-nowrap rounded-md bg-white/15 px-2 py-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-white backdrop-blur">
+                  {t('archive')} · −{fmt(lagSec)}
+                </span>
+              )}
+              {casting && (
+                <span className="rounded-md bg-white/15 px-2 py-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-white backdrop-blur">
+                  {t('onTv')}
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-white">{title}</p>
+                {/* в архиве показываем передачу в точке воспроизведения, а не «сейчас» */}
+                {archiveOn && prog ? (
+                  <p className="line-clamp-2 text-xs text-white/75">{fmtClock(prog.start)}–{fmtClock(prog.stop)} · {prog.title}</p>
+                ) : (
+                  subtitle && <p className="line-clamp-2 text-xs text-white/75">{subtitle}</p>
+                )}
+              </div>
             </div>
-            <input
-              type="range"
-              min={0}
-              max={Math.max(1, progLen)}
-              step={1}
-              value={scrub ?? Math.min(progPos, progLen)}
-              onChange={(e) => {
-                const v = Number(e.target.value)
-                scrubRef.current = v
-                setScrub(v)
-              }}
-              onPointerUp={commitScrub}
-              onKeyUp={commitScrub}
-              onBlur={commitScrub}
-              className="w-full accent-white"
-              aria-label={t('positionInProgramme')}
-            />
           </div>
-        )}
 
-        {archiveAvailable && (
-          <div className="mb-1 flex items-center gap-1 text-white">
-            <button
-              onClick={() => prog && seekTo(prog.start)}
-              disabled={!prog}
-              className="rounded-lg p-1.5 transition hover:bg-white/10 disabled:opacity-40"
-              aria-label={t('fromProgrammeStart')}
-              title={t('fromProgrammeStart')}
-            >
-              <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" /></svg>
-            </button>
-            <button
-              onClick={() => stepArchive(-60)}
-              className="rounded-lg px-2 py-1 text-[11px] font-semibold tabular-nums transition hover:bg-white/10"
-              aria-label={t('back60')}
-            >
-              −60
-            </button>
-            <button
-              onClick={() => stepArchive(60)}
-              className="rounded-lg px-2 py-1 text-[11px] font-semibold tabular-nums transition hover:bg-white/10"
-              aria-label={t('forward60')}
-            >
-              +60
-            </button>
-            <span className="ml-auto text-xs tabular-nums text-white/70">
-              {archiveOn ? `${t('archive')} · −${fmt(lagSec)}` : t('live')}
-            </span>
-            {archiveOn && (
-              <button
-                onClick={() => seekTo(Date.now())}
-                className="ml-2 rounded-md bg-white/15 px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition hover:bg-white/25"
-                aria-label={t('backToLive')}
-              >
-                {t('goLive')}
-              </button>
+          {/* Контролы */}
+          <div
+            className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-4 pb-3 pt-8 transition-opacity ${
+              controlsVisible ? 'opacity-100' : 'opacity-0'
+            }`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {!live && (
+              <input
+                type="range"
+                min={0}
+                max={duration || 0}
+                step={1}
+                value={time}
+                onChange={(e) => {
+                  const v = videoRef.current
+                  if (v) v.currentTime = Number(e.target.value)
+                }}
+                className="mb-2 w-full accent-white"
+              />
             )}
-          </div>
-        )}
 
-        <div className="flex items-center gap-3 text-white">
-          <button onClick={togglePlay} className="rounded-lg p-1.5 hover:bg-white/10" aria-label={playing ? t('pause') : t('play')}>
-            {playing
-              ? <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
-              : <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M8 5v14l11-7z" /></svg>}
-          </button>
-          <button onClick={() => applyMute(!muted)} className="rounded-lg p-1.5 hover:bg-white/10" aria-label={t('sound')}>
-            {muted
-              ? <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M16.5 12 20 8.5 18.5 7 15 10.5 11.5 7 10 8.5 13.5 12 10 15.5 11.5 17 15 13.5 18.5 17 20 15.5zM4 9v6h4l5 4V5L8 9z" /></svg>
-              : <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M3 9v6h4l5 4V5L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z" /></svg>}
-          </button>
-          <input
-            type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume}
-            onChange={(e) => { const v = Number(e.target.value); setVolume(v); applyMute(v === 0, false) }}
-            className="w-24 accent-white"
-            aria-label={t('volume')}
-          />
-          {/* на узких экранах подпись не нужна — место занимают кнопки;
-              у эфирных каналов состояние пишется в строке архива выше */}
-          {forceLive ? (
-            <span className="ml-auto" />
-          ) : (
-            <span className="ml-auto hidden text-xs tabular-nums text-white/70 sm:inline">
-              {live ? t('live') : `${fmt(time)} / ${fmt(duration)}`}
-            </span>
-          )}
-          {canCast && (
-            <button
-              onClick={castToDevice}
-              className={`rounded-lg p-1.5 transition hover:bg-white/10 ${casting ? 'bg-white/15 text-white' : ''}`}
-              aria-label={casting ? t('castingInProgress') : t('castToTv')}
-              title={casting ? t('castingToTv') : t('castToTv')}
-            >
-              <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
-                <path d="M3 18v3h3a3 3 0 0 0-3-3zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 3 10zm18-6H3a2 2 0 0 0-2 2v2h2V6h18v12h-8v2h8a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z" />
-              </svg>
-            </button>
-          )}
-          <button onClick={toggleFullscreen} className="rounded-lg p-1.5 hover:bg-white/10" aria-label={t('fullscreen')}>
-            <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M7 14H5v5h5v-2H7zM5 10h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z" /></svg>
-          </button>
-        </div>
-      </div>
+            {/* Архив: шкала текущей передачи в точке воспроизведения */}
+            {archiveAvailable && prog && (
+              <div className="mb-1.5">
+                <div className="mb-0.5 flex items-baseline justify-between gap-2 text-[11px] tabular-nums text-white/70">
+                  <span>{fmtClock(prog.start)}</span>
+                  <span className="min-w-0 flex-1 truncate text-center text-white/85">{prog.title}</span>
+                  <span>{fmtClock(prog.stop)}</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(1, progLen)}
+                  step={1}
+                  value={scrub ?? Math.min(progPos, progLen)}
+                  onChange={(e) => {
+                    const v = Number(e.target.value)
+                    scrubRef.current = v
+                    setScrub(v)
+                  }}
+                  onPointerUp={commitScrub}
+                  onKeyUp={commitScrub}
+                  onBlur={commitScrub}
+                  className="w-full accent-white"
+                  aria-label={t('positionInProgramme')}
+                />
+              </div>
+            )}
+
+            {archiveAvailable && (
+              <div className="mb-1 flex items-center gap-1 text-white">
+                <button
+                  onClick={() => prog && seekTo(prog.start)}
+                  disabled={!prog}
+                  className="rounded-lg p-1.5 transition hover:bg-white/10 disabled:opacity-40"
+                  aria-label={t('fromProgrammeStart')}
+                  title={t('fromProgrammeStart')}
+                >
+                  <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" /></svg>
+                </button>
+                <button
+                  onClick={() => stepArchive(-60)}
+                  className="rounded-lg px-2 py-1 text-[11px] font-semibold tabular-nums transition hover:bg-white/10"
+                  aria-label={t('back60')}
+                >
+                  −60
+                </button>
+                <button
+                  onClick={() => stepArchive(60)}
+                  className="rounded-lg px-2 py-1 text-[11px] font-semibold tabular-nums transition hover:bg-white/10"
+                  aria-label={t('forward60')}
+                >
+                  +60
+                </button>
+                <span className="ml-auto text-xs tabular-nums text-white/70">
+                  {archiveOn ? `${t('archive')} · −${fmt(lagSec)}` : t('live')}
+                </span>
+                {archiveOn && (
+                  <button
+                    onClick={() => seekTo(Date.now())}
+                    className="ml-2 rounded-md bg-white/15 px-2 py-1 text-[10px] font-bold uppercase tracking-wide transition hover:bg-white/25"
+                    aria-label={t('backToLive')}
+                  >
+                    {t('goLive')}
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center gap-3 text-white">
+              <button onClick={togglePlay} className="rounded-lg p-1.5 hover:bg-white/10" aria-label={playing ? t('pause') : t('play')}>
+                {playing
+                  ? <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
+                  : <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M8 5v14l11-7z" /></svg>}
+              </button>
+              <button onClick={() => applyMute(!muted)} className="rounded-lg p-1.5 hover:bg-white/10" aria-label={t('sound')}>
+                {muted
+                  ? <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M16.5 12 20 8.5 18.5 7 15 10.5 11.5 7 10 8.5 13.5 12 10 15.5 11.5 17 15 13.5 18.5 17 20 15.5zM4 9v6h4l5 4V5L8 9z" /></svg>
+                  : <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M3 9v6h4l5 4V5L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z" /></svg>}
+              </button>
+              <input
+                type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume}
+                onChange={(e) => { const v = Number(e.target.value); setVolume(v); applyMute(v === 0, false) }}
+                className="w-24 accent-white"
+                aria-label={t('volume')}
+              />
+              {/* на узких экранах подпись не нужна — место занимают кнопки;
+                  у эфирных каналов состояние пишется в строке архива выше */}
+              {forceLive ? (
+                <span className="ml-auto" />
+              ) : (
+                <span className="ml-auto hidden text-xs tabular-nums text-white/70 sm:inline">
+                  {live ? t('live') : `${fmt(time)} / ${fmt(duration)}`}
+                </span>
+              )}
+              {canCast && (
+                <button
+                  onClick={castToDevice}
+                  className={`rounded-lg p-1.5 transition hover:bg-white/10 ${casting ? 'bg-white/15 text-white' : ''}`}
+                  aria-label={casting ? t('castingInProgress') : t('castToTv')}
+                  title={casting ? t('castingToTv') : t('castToTv')}
+                >
+                  <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current">
+                    <path d="M3 18v3h3a3 3 0 0 0-3-3zm0-4v2a5 5 0 0 1 5 5h2a7 7 0 0 0-7-7zm0-4v2a9 9 0 0 1 9 9h2A11 11 0 0 0 3 10zm18-6H3a2 2 0 0 0-2 2v2h2V6h18v12h-8v2h8a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z" />
+                  </svg>
+                </button>
+              )}
+              <button onClick={toggleFullscreen} className="rounded-lg p-1.5 hover:bg-white/10" aria-label={t('fullscreen')}>
+                <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current"><path d="M7 14H5v5h5v-2H7zM5 10h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z" /></svg>
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {children?.(api)}
     </div>
   )
 }
