@@ -141,8 +141,9 @@ function TvStage({
       if (panel === 'none') {
         if (key === 'up') { e.preventDefault(); stepChannel(-1) }
         else if (key === 'down') { e.preventDefault(); stepChannel(1) }
-        else if (key === 'left') { e.preventDefault(); apiRef.current?.stepArchive(-60) }
-        else if (key === 'right') { e.preventDefault(); apiRef.current?.stepArchive(60) }
+        // перемотка: показываем таймлайн с точкой, чтобы видеть, куда ушло время
+        else if (key === 'left') { e.preventDefault(); apiRef.current?.stepArchive(-60); showInfo() }
+        else if (key === 'right') { e.preventDefault(); apiRef.current?.stepArchive(60); showInfo() }
         else if (key === 'ok' || key === 'playpause') { e.preventDefault(); setPanel('controls') }
         // «назад» на чистом видео не используется — браузер может выйти из полного экрана
         return
@@ -188,32 +189,32 @@ function TvStage({
   /** Панели поверх видео: получают состояние и управление плеером. */
   const renderPanels = useCallback((api: PlayerApi) => {
     apiRef.current = api
-    // позиция «сейчас» на таймлайне передачи, в процентах
-    const pct = now
-      ? Math.min(100, Math.max(0, ((Date.now() - now.start) / Math.max(1, now.stop - now.start)) * 100))
-      : 0
+    // передача и позиция в точке воспроизведения (в архиве — не «сейчас» эфира)
+    const prog = api.prog
+    const pct = prog ? Math.min(100, Math.max(0, (api.progPos / Math.max(1, api.progLen)) * 100)) : 0
     return (
       <>
         {infoUntil > 0 && <InfoCard channel={channel} now={now} ending={infoClosing} />}
 
-        {/* при переключении канала снизу — таймлайн текущей передачи с временем
-            начала и конца; прячем, когда открыта панель управления (там своя шкала) */}
-        {infoUntil > 0 && now && panel === 'none' && (
+        {/* при переключении канала и перемотке снизу — таймлайн передачи
+            с точкой в позиции воспроизведения; прячем, когда открыта панель
+            управления (там своя шкала) */}
+        {infoUntil > 0 && prog && panel === 'none' && (
           <div
             className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-[4%] pb-[0.5em] pt-[1.8em] transition-opacity duration-500 ${
               infoClosing ? 'opacity-0' : 'opacity-100'
             }`}
           >
             <div className="flex items-center gap-[0.8em] font-mono text-[0.95em] leading-none tabular-nums text-white/85">
-              <span>{fmtTime(now.start)}</span>
+              <span>{fmtTime(prog.start)}</span>
               <span className="relative h-[0.32em] flex-1 rounded-full bg-white/25">
                 <span className="absolute inset-y-0 left-0 rounded-full bg-live" style={{ width: `${pct}%` }} />
                 <span
-                  className="absolute top-1/2 h-[0.8em] w-[0.8em] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow"
+                  className="absolute top-1/2 h-[0.9em] w-[0.9em] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow"
                   style={{ left: `${pct}%` }}
                 />
               </span>
-              <span>{fmtTime(now.stop)}</span>
+              <span>{fmtTime(prog.stop)}</span>
             </div>
           </div>
         )}
