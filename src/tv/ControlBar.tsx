@@ -63,7 +63,8 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
         </svg>
       ),
       run: () => api.stepArchive(60),
-      disabled: !api.archiveAvailable,
+      // в прямом эфире вперёд мотать некуда — кнопка заблокирована
+      disabled: !api.archiveAvailable || !api.archiveOn,
     },
     { id: 'fromStart', label: t('fromStart'), run: () => { const now = Date.now(); const first = programmes.find((p) => p.stop > now && now - p.start < api.archiveDepth * 1000); if (first) api.seekTo(first.start) }, disabled: !api.archiveAvailable },
     { id: 'goLive', label: t('goLive'), run: api.goLive, disabled: !api.archiveOn },
@@ -116,15 +117,35 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
 
   useEffect(() => { setBtn(0) }, [])
 
+  /** Соседняя доступная кнопка в направлении dir — заблокированные пропускаем. */
+  const move = (from: number, dir: 1 | -1): number => {
+    let i = from
+    for (let step = 0; step < actions.length; step++) {
+      i = cycleIndex(actions.length, i, dir)
+      if (!actions[i].disabled) return i
+    }
+    return from
+  }
+
+  // выделение не застревает на кнопке, которая стала заблокированной
+  useEffect(() => {
+    if (actions[btn]?.disabled) setBtn(move(btn, 1))
+  }, [btn, api.archiveOn, api.archiveAvailable]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const listRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     listRef.current?.children[Math.min(btn, actions.length - 1)]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [btn]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleKey = (key: string): boolean => {
-    if (key === 'ArrowLeft') { setBtn((b) => cycleIndex(actions.length, b, -1)); return true }
-    if (key === 'ArrowRight') { setBtn((b) => cycleIndex(actions.length, b, 1)); return true }
-    if (key === 'Enter' || key === ' ') { actions[Math.min(btn, actions.length - 1)].run(); return true }
+    if (key === 'ArrowLeft') { setBtn((b) => move(b, -1)); return true }
+    if (key === 'ArrowRight') { setBtn((b) => move(b, 1)); return true }
+    if (key === 'Enter' || key === ' ') {
+      const action = actions[Math.min(btn, actions.length - 1)]
+      // заблокированная кнопка не срабатывает и с пульта
+      if (action && !action.disabled) action.run()
+      return true
+    }
     return false
   }
   apiRef.current = { handleKey }
