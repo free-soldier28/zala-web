@@ -277,10 +277,18 @@ function TvStage({
           {renderPanels}
         </VideoPlayer>
       </div>
-      {/* подсказка пульта вынесена за пределы картинки — не налезает на видео */}
-      <p className="pointer-events-none shrink-0 select-none bg-black px-[4%] py-[0.35em] text-center text-[0.9em] text-white/55">
-        {hint}
-      </p>
+      {/* подсказка пульта вынесена за пределы картинки — не налезает на видео.
+          На чистом видео она гаснет одновременно с верхней плашкой канала,
+          а пока открыта любая панель — остаётся видимой */}
+      {(infoUntil > 0 || panel !== 'none') && (
+        <p
+          className={`pointer-events-none shrink-0 select-none bg-black px-[4%] py-[0.35em] text-center text-[0.9em] text-white/55 transition-opacity duration-500 ${
+            infoClosing && panel === 'none' ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
+          {hint}
+        </p>
+      )}
     </div>
   )
 }
