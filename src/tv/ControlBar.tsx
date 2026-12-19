@@ -3,6 +3,8 @@ import type { Channel, Programme } from '../api'
 import { useFavorites } from '../store/favorites'
 import { fmtTime, useT } from '../i18n'
 import { cycleIndex } from './nav'
+import { timelineFor } from './timeline'
+import { TimelineBar } from './TimelineBar'
 import type { PlayerApi } from '../components/player/VideoPlayer'
 
 interface Props {
@@ -158,26 +160,20 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
       className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/90 via-black/70 to-transparent px-[5%] pb-[2.2%] pt-[3%]"
     >
       {/* шкала передачи в точке воспроизведения */}
-      {api.archiveAvailable && api.prog && (() => {
-        const pct = Math.min(100, Math.max(0, (api.progPos / Math.max(1, api.progLen)) * 100))
-        return (
-          <div className="mb-[0.6em]">
-            <div className="mb-[0.2em] flex items-baseline justify-between gap-[1em] text-[0.95em] tabular-nums text-white/75">
-              <span>{fmtTime(api.prog.start)}</span>
-              <span className="min-w-0 flex-1 truncate text-center text-white">{api.prog.title}</span>
-              <span>{fmtTime(api.prog.stop)}</span>
-            </div>
-            <div className="relative h-[0.35em] rounded bg-white/20">
-              <div className="h-full rounded bg-live" style={{ width: `${pct}%` }} />
-              {/* точка — где сейчас воспроизведение (видно, куда уходит перемотка) */}
-              <span
-                className="absolute top-1/2 h-[0.9em] w-[0.9em] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow"
-                style={{ left: `${pct}%` }}
-              />
-            </div>
+      {api.archiveAvailable && api.prog && (
+        <div className="mb-[0.6em]">
+          <div className="mb-[0.2em] flex items-baseline justify-between gap-[1em] text-[0.95em] tabular-nums text-white/75">
+            <span>{fmtTime(api.prog.start)}</span>
+            <span className="min-w-0 flex-1 truncate text-center text-white">{api.prog.title}</span>
+            <span>{fmtTime(api.prog.stop)}</span>
           </div>
-        )
-      })()}
+          {/* цвет — то, что можно перемотать; точка — где сейчас воспроизведение */}
+          <TimelineBar
+            seg={timelineFor(api.prog, api.progPos, api.lagSec, api.archiveDepth)}
+            archiveOn={api.archiveOn}
+          />
+        </div>
+      )}
 
       {/* статус: прямой эфир или отставание */}
       <div className="mb-[0.5em] flex items-baseline gap-[1em] text-[1.05em] text-white">

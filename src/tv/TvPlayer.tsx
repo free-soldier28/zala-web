@@ -4,9 +4,11 @@ import { useCurrentChannel } from '../hooks/useCurrentChannel'
 import { usePlayer } from '../store/player'
 import { useChannels } from '../store/channels'
 import { VideoPlayer, type PlayerApi } from '../components/player/VideoPlayer'
-import { fmtTime, useT } from '../i18n'
+import { useT, fmtTime } from '../i18n'
 import { tvKey } from './keys'
 import { cycleIndex } from './nav'
+import { timelineFor } from './timeline'
+import { TimelineBar } from './TimelineBar'
 import { InfoCard } from './InfoCard'
 import { ControlBar } from './ControlBar'
 import { ChannelListPanel } from './ChannelListPanel'
@@ -189,9 +191,8 @@ function TvStage({
   /** Панели поверх видео: получают состояние и управление плеером. */
   const renderPanels = useCallback((api: PlayerApi) => {
     apiRef.current = api
-    // передача и позиция в точке воспроизведения (в архиве — не «сейчас» эфира)
+    // передача в точке воспроизведения (в архиве — не «сейчас» эфира)
     const prog = api.prog
-    const pct = prog ? Math.min(100, Math.max(0, (api.progPos / Math.max(1, api.progLen)) * 100)) : 0
     return (
       <>
         {infoUntil > 0 && <InfoCard channel={channel} now={now} ending={infoClosing} />}
@@ -207,11 +208,10 @@ function TvStage({
           >
             <div className="flex items-center gap-[0.8em] font-mono text-[0.95em] leading-none tabular-nums text-white/85">
               <span>{fmtTime(prog.start)}</span>
-              <span className="relative h-[0.32em] flex-1 rounded-full bg-white/25">
-                <span className="absolute inset-y-0 left-0 rounded-full bg-live" style={{ width: `${pct}%` }} />
-                <span
-                  className="absolute top-1/2 h-[0.9em] w-[0.9em] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow"
-                  style={{ left: `${pct}%` }}
+              <span className="min-w-0 flex-1">
+                <TimelineBar
+                  seg={timelineFor(prog, api.progPos, api.lagSec, api.archiveDepth)}
+                  archiveOn={api.archiveOn}
                 />
               </span>
               <span>{fmtTime(prog.stop)}</span>
