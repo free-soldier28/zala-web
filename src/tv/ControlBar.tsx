@@ -40,7 +40,20 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
       run: () => api.stepArchive(-60),
       disabled: !api.archiveAvailable,
     },
-    { id: 'play', label: api.playing ? t('pause') : t('play'), run: api.togglePlay },
+    {
+      id: 'play',
+      label: api.playing ? t('pause') : t('play'),
+      icon: api.playing ? (
+        <svg viewBox="0 0 24 24" className="h-[1.2em] w-[1.2em] fill-current" aria-hidden>
+          <path d="M6 5h4v14H6zM14 5h4v14h-4z" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" className="h-[1.2em] w-[1.2em] fill-current" aria-hidden>
+          <path d="M8 5v14l11-7z" />
+        </svg>
+      ),
+      run: api.togglePlay,
+    },
     {
       id: 'forward60',
       label: t('forward60'),
@@ -54,11 +67,43 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
     },
     { id: 'fromStart', label: t('fromStart'), run: () => { const now = Date.now(); const first = programmes.find((p) => p.stop > now && now - p.start < api.archiveDepth * 1000); if (first) api.seekTo(first.start) }, disabled: !api.archiveAvailable },
     { id: 'goLive', label: t('goLive'), run: api.goLive, disabled: !api.archiveOn },
-    { id: 'mute', label: api.muted ? t('sound') : t('mute'), run: () => api.setMute(!api.muted) },
-    { id: 'fav', label: t('favorites'), run: () => toggleFavorite(channel.id), active: isFav },
+    {
+      id: 'mute',
+      label: api.muted ? t('sound') : t('mute'),
+      icon: api.muted ? (
+        <svg viewBox="0 0 24 24" className="h-[1.2em] w-[1.2em] fill-current" aria-hidden>
+          <path d="M16.5 12 20 8.5 18.5 7 15 10.5 11.5 7 10 8.5 13.5 12 10 15.5 11.5 17 15 13.5 18.5 17 20 15.5zM4 9v6h4l5 4V5L8 9z" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 24 24" className="h-[1.2em] w-[1.2em] fill-current" aria-hidden>
+          <path d="M3 9v6h4l5 4V5L7 9zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z" />
+        </svg>
+      ),
+      run: () => api.setMute(!api.muted),
+    },
+    {
+      id: 'fav',
+      label: t('favorites'),
+      icon: (
+        <svg viewBox="0 0 24 24" className={`h-[1.2em] w-[1.2em] ${isFav ? 'fill-current' : 'fill-none'}`} stroke="currentColor" strokeWidth="2" aria-hidden>
+          <path d="m12 21-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09A5.99 5.99 0 0 1 16.5 3C19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.18L12 21z" />
+        </svg>
+      ),
+      run: () => toggleFavorite(channel.id),
+      active: isFav,
+    },
     { id: 'channels', label: t('channels'), run: onOpenChannels },
     { id: 'programme', label: t('schedule'), run: onOpenProgramme },
-    { id: 'menu', label: t('menu'), run: onOpenMenu },
+    {
+      id: 'menu',
+      label: t('menu'),
+      icon: (
+        <svg viewBox="0 0 24 24" className="h-[1.2em] w-[1.2em] fill-current" aria-hidden>
+          <path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" />
+        </svg>
+      ),
+      run: onOpenMenu,
+    },
   ]
 
   useEffect(() => { setBtn(0) }, [])
