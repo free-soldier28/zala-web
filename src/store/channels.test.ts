@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Channel, EpgDay } from '../api/types'
 
 const apiMock = vi.hoisted(() => ({
@@ -6,11 +6,12 @@ const apiMock = vi.hoisted(() => ({
   getCategories: vi.fn(async () => ['Все']),
   getEpgForDay: vi.fn(),
   getEpgRange: vi.fn(),
+  setApiMode: vi.fn(),
 }))
 
 vi.mock('../api', () => ({
   getApiMode: () => 'real',
-  setApiMode: () => { /* noop */ },
+  setApiMode: apiMock.setApiMode,
   api: apiMock,
 }))
 
@@ -256,6 +257,366 @@ describe('useChannels — смена языка', () => {
   })
 })
 
+describe('useChannels — программа (EPG)', () => {
+  const date = new Date(2026, 11, 19)
+  const epgCache = () => localStorage.getItem('zala-web.cache.epg.v2:ru')
+
+  beforeEach(() => {
+    localStorage.clear()
+    vi.clearAllMocks()
+    apiMock.getChannels.mockReset()
+    apiMock.getCategories.mockReset()
+    apiMock.getCategories.mockResolvedValue(['Все'])
+    apiMock.getEpgForDay.mockReset()
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('ensureEpg грузит день один раз, кладёт в состояние и в кэш', async () => {
+    apiMock.getChannels.mockResolvedValue([realChannel('ch-1')])
+    apiMock.getEpgForDay.mockResolvedValue(day('ch-1', 'Утро'))
+    const { useChannels, epgKeyFor } = await loadStore()
+    await useChannels.getState().refresh()
+    const ch = realChannel('ch-1')
+    const key = epgKeyFor('ch-1', date)
+
+    expect(useChannels.getState().ensureEpg(ch, date)).toBeUndefined()
+    expect(apiMock.getEpgForDay).toHaveBeenCalledTimes(1)
+    expect(apiMock.getEpgForDay).toHaveBeenCalledWith(ch, date)
+
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useChannels.getState().epgByChannelDate.get(key)?.programmes[0].title).toBe('Утро')
+    expect(useChannels.getState().epgSettled.has(key)).toBe(true)
+
+    // повторный запрос того же дня берётся из состояния, без сети
+    expect(useChannels.getState().ensureEpg(ch, date)?.programmes[0].title).toBe('Утро')
+    expect(apiMock.getEpgForDay).toHaveBeenCalledTimes(1)
+
+    // программа сохраняется в кэш после короткой задержки
+    await vi.advanceTimersByTimeAsync(700)
+    const cached = JSON.parse(epgCache()!)
+    expect(cached.v[key].day.programmes[0].title).toBe('Утро')
+  })
+
+  it('повторный вызов во время загрузки не шлёт второй запрос', async () => {
+    let resolveEpg!: (d: EpgDay) => void
+    apiMock.getEpgForDay.mockImplementation(() => new Promise<EpgDay>((resolve) => { resolveEpg = resolve }))
+    const { useChannels, epgKeyFor } = await loadStore()
+    const ch = realChannel('ch-1')
+
+    useChannels.getState().ensureEpg(ch, date)
+    useChannels.getState().ensureEpg(ch, date)
+    expect(apiMock.getEpgForDay).toHaveBeenCalledTimes(1)
+
+    resolveEpg(day('ch-1', 'Утро'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useChannels.getState().epgByChannelDate.has(epgKeyFor('ch-1', date))).toBe(true)
+  })
+
+  it('после трёх неудач день помечается завершённым и больше не запрашивается', async () => {
+    apiMock.getEpgForDay.mockRejectedValue(new Error('boom'))
+    const { useChannels, epgKeyFor } = await loadStore()
+    const ch = realChannel('ch-1')
+    const key = epgKeyFor('ch-1', date)
+
+    useChannels.getState().ensureEpg(ch, date)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useChannels.getState().epgSettled.has(key)).toBe(false)
+
+    useChannels.getState().ensureEpg(ch, date)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(apiMock.getEpgForDay).toHaveBeenCalledTimes(2)
+    expect(useChannels.getState().epgSettled.has(key)).toBe(false)
+
+    useChannels.getState().ensureEpg(ch, date)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(apiMock.getEpgForDay).toHaveBeenCalledTimes(3)
+    expect(useChannels.getState().epgSettled.has(key)).toBe(true)
+
+    // исчерпавшие попытки дни сеть больше не дёргают
+    useChannels.getState().ensureEpg(ch, date)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(apiMock.getEpgForDay).toHaveBeenCalledTimes(3)
+  })
+
+  it('ошибка запроса, начатого на прошлом языке, не помечает день завершённым', async () => {
+    let rejectEpg!: (e: Error) => void
+    apiMock.getEpgForDay.mockImplementation(() => new Promise<EpgDay>((_, reject) => { rejectEpg = reject }))
+    apiMock.getChannels.mockResolvedValue([])
+    const { useChannels, epgKeyFor } = await loadStore()
+    const { useLang } = await loadLang()
+    const ch = realChannel('ch-1')
+
+    useChannels.getState().ensureEpg(ch, date)
+    useLang.getState().setLang('en')
+    rejectEpg(new Error('boom'))
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(useChannels.getState().epgSettled.has(epgKeyFor('ch-1', date))).toBe(false)
+  })
+
+  it('поднимает программу из кэша: свежую и прошедшие дни, отбрасывая устаревшие, пустые и битые', async () => {
+    const now = Date.now()
+    const mk = (id: string, title: string, start: number, stop: number): EpgDay => ({
+      channelId: id,
+      dateStart: start,
+      programmes: [{ id: 'p1', channelId: id, title, genre: 'Общие', start, stop }],
+    })
+    const fresh = mk('ch-1', 'Свежая', now - 60_000, now + 3_600_000)
+    const stale = mk('ch-2', 'Устаревшая', now - 60_000, now + 3_600_000)
+    const past = mk('ch-3', 'Прошедшая', now - 90_000_000, now - 80_000_000)
+    const empty: EpgDay = { channelId: 'ch-4', dateStart: now, programmes: [] }
+    const raw = {
+      'ch-1|2026-12-19': { at: now - 60_000, day: fresh },
+      'ch-2|2026-12-19': { at: now - 3 * 60 * 60 * 1000, day: stale },
+      'ch-3|2026-12-18': { at: now - 5 * 24 * 60 * 60 * 1000, day: past },
+      'ch-4|2026-12-19': { at: now, day: empty },
+      'ch-5|2026-12-19': { at: now, day: { channelId: 'ch-5', dateStart: now } },
+    }
+    localStorage.setItem('zala-web.cache.epg.v2:ru', JSON.stringify({ at: now, v: raw }))
+
+    const { useChannels } = await loadStore()
+    const state = useChannels.getState()
+
+    expect([...state.epgByChannelDate.keys()].sort()).toEqual(['ch-1|2026-12-19', 'ch-3|2026-12-18'])
+    // поднятые из кэша дни считаются загруженными — сеть за ними не пойдёт
+    expect(state.epgSettled.has('ch-1|2026-12-19')).toBe(true)
+    expect(state.epgSettled.has('ch-3|2026-12-18')).toBe(true)
+    expect(state.epgSettled.has('ch-2|2026-12-19')).toBe(false)
+  })
+
+  it('программа демо-каналов в кэш не пишется', async () => {
+    apiMock.getEpgForDay.mockResolvedValue(day('demo-1', 'Утро'))
+    const { useChannels } = await loadStore()
+
+    useChannels.getState().ensureEpg(demoChannel('demo-1'), date)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(useChannels.getState().epgByChannelDate.size).toBe(1)
+    await vi.advanceTimersByTimeAsync(800)
+
+    expect(epgCache()).toBeNull()
+  })
+
+  it('несколько ответов подряд сохраняются одним таймером (debounce)', async () => {
+    apiMock.getChannels.mockResolvedValue([realChannel('ch-1')])
+    apiMock.getEpgForDay.mockResolvedValue(day('ch-1', 'Утро'))
+    const { useChannels, epgKeyFor } = await loadStore()
+    await useChannels.getState().refresh()
+
+    useChannels.getState().ensureEpg(realChannel('ch-1'), date)
+    useChannels.getState().ensureEpg(realChannel('ch-2'), date)
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(699)
+    expect(epgCache()).toBeNull()
+
+    await vi.advanceTimersByTimeAsync(1)
+    const cached = JSON.parse(epgCache()!)
+    expect(Object.keys(cached.v).sort()).toEqual([epgKeyFor('ch-1', date), epgKeyFor('ch-2', date)].sort())
+  })
+
+  it('в кэш попадают только непустые дни и не больше 120', async () => {
+    apiMock.getChannels.mockResolvedValue([realChannel('ch-1')])
+    const emptyDay: EpgDay = { channelId: 'empty', dateStart: 0, programmes: [] }
+    const { useChannels, epgKeyFor } = await loadStore()
+    await useChannels.getState().refresh()
+
+    const firstKey = epgKeyFor('ch-1', date)
+    const initial = new Map<string, EpgDay>([[firstKey, day('ch-1', 'Первая')]])
+    for (let i = 0; i < 130; i++) initial.set(`old-${i}|2026-12-19`, day(`old-${i}`, `День ${i}`))
+    initial.set('empty|2026-12-19', emptyDay)
+    useChannels.setState({ epgByChannelDate: initial })
+
+    apiMock.getEpgForDay.mockResolvedValue(day('ch-2', 'Новая'))
+    useChannels.getState().ensureEpg(realChannel('ch-2'), date)
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(800)
+
+    const cached = JSON.parse(epgCache()!)
+    const keys = Object.keys(cached.v)
+    expect(keys).toHaveLength(120)
+    expect(keys).toContain(firstKey)
+    expect(keys).not.toContain('empty|2026-12-19')
+  })
+})
+
+describe('useChannels — загрузка, сброс и режим API', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.clearAllMocks()
+    apiMock.getChannels.mockReset()
+    apiMock.getCategories.mockReset()
+    apiMock.getCategories.mockResolvedValue(['Все'])
+    apiMock.getEpgForDay.mockReset()
+  })
+
+  it('load не трогает сеть, пока кэш каналов свежий', async () => {
+    localStorage.setItem(CH_CACHE, JSON.stringify({ at: Date.now(), v: { channels: [realChannel('cached-1')], categories: ['Все'] } }))
+    apiMock.getChannels.mockResolvedValue([realChannel('net-1')])
+    const { useChannels } = await loadStore()
+
+    await useChannels.getState().load()
+
+    expect(apiMock.getChannels).not.toHaveBeenCalled()
+    expect(useChannels.getState().channels.map((c) => c.id)).toEqual(['cached-1'])
+  })
+
+  it('load обновляет каналы, если кэш устарел', async () => {
+    const old = Date.now() - 11 * 60 * 1000
+    localStorage.setItem(CH_CACHE, JSON.stringify({ at: old, v: { channels: [realChannel('cached-1')], categories: ['Все'] } }))
+    apiMock.getChannels.mockResolvedValue([realChannel('net-1')])
+    const { useChannels } = await loadStore()
+
+    await useChannels.getState().load()
+
+    expect(apiMock.getChannels).toHaveBeenCalledTimes(1)
+    expect(useChannels.getState().channels.map((c) => c.id)).toEqual(['net-1'])
+  })
+
+  it('load и refresh во время загрузки не запускают второй запрос', async () => {
+    const { useChannels } = await loadStore()
+    useChannels.setState({ loading: true })
+
+    await useChannels.getState().load()
+    expect(apiMock.getChannels).not.toHaveBeenCalled()
+
+    await useChannels.getState().refresh()
+    expect(apiMock.getChannels).not.toHaveBeenCalled()
+    expect(useChannels.getState().loading).toBe(true)
+  })
+
+  it('ответ каналов, пришедший после смены языка, отбрасывается', async () => {
+    const resolvers: Array<(c: Channel[]) => void> = []
+    apiMock.getChannels.mockImplementation(() => new Promise<Channel[]>((resolve) => { resolvers.push(resolve) }))
+    const { useChannels } = await loadStore()
+    const { useLang } = await loadLang()
+
+    const first = useChannels.getState().refresh()
+    expect(resolvers).toHaveLength(1)
+    useLang.getState().setLang('en')
+    expect(resolvers).toHaveLength(2)
+
+    // старый русский ответ пришёл — его выбрасываем, новый ещё грузится
+    resolvers[0]([realChannel('ru-old', { category: 'Старый' })])
+    await flush()
+    expect(useChannels.getState().channels).toEqual([])
+    expect(useChannels.getState().loading).toBe(true)
+
+    resolvers[1]([realChannel('en-new', { category: 'New' })])
+    await first
+    await flush()
+    expect(useChannels.getState().channels.map((c) => c.id)).toEqual(['en-new'])
+    expect(useChannels.getState().loading).toBe(false)
+  })
+
+  it('демо-каналы при пустом кэше помечаются как mock и не кэшируются', async () => {
+    apiMock.getChannels.mockResolvedValue([demoChannel('demo-1')])
+    const { useChannels } = await loadStore()
+
+    await useChannels.getState().refresh()
+
+    expect(useChannels.getState().actualSource).toBe('mock')
+    expect(localStorage.getItem(CH_CACHE)).toBeNull()
+  })
+
+  it('кэш каналов без списка категорий поднимается с пустыми категориями', async () => {
+    localStorage.setItem(CH_CACHE, JSON.stringify({ at: Date.now(), v: { channels: [realChannel('c-1')] } }))
+
+    const { useChannels } = await loadStore()
+
+    expect(useChannels.getState().channels.map((c) => c.id)).toEqual(['c-1'])
+    expect(useChannels.getState().categories).toEqual([])
+  })
+
+  it('reload сбрасывает кэши и программу и загружает каналы заново', async () => {
+    apiMock.getChannels.mockResolvedValue([realChannel('ch-1')])
+    const { useChannels } = await loadStore()
+    await useChannels.getState().refresh()
+    localStorage.setItem('zala-web.cache.epg.v2:ru', '{"at":1,"v":{}}')
+    useChannels.setState({
+      epgByChannelDate: new Map([['ch-1|2026-12-19', day('ch-1', 'Утро')]]),
+      epgSettled: new Set(['ch-1|2026-12-19']),
+    })
+
+    apiMock.getChannels.mockResolvedValue([realChannel('ch-2')])
+    await useChannels.getState().reload()
+
+    const state = useChannels.getState()
+    expect(state.channels.map((c) => c.id)).toEqual(['ch-2'])
+    expect(state.actualSource).toBe('real')
+    expect(state.epgByChannelDate.size).toBe(0)
+    expect(state.epgSettled.size).toBe(0)
+    expect(localStorage.getItem('zala-web.cache.epg.v2:ru')).toBeNull()
+    expect(JSON.parse(localStorage.getItem(CH_CACHE)!).v.channels[0].id).toBe('ch-2')
+  })
+
+  it('toggleMode переключает режим API и перезагружает каналы', async () => {
+    apiMock.getChannels.mockResolvedValue([realChannel('ch-1')])
+    const { useChannels } = await loadStore()
+    const { setApiMode } = await import('../api')
+
+    await useChannels.getState().toggleMode()
+    expect(setApiMode).toHaveBeenCalledWith('mock')
+    expect(useChannels.getState().mode).toBe('mock')
+
+    await useChannels.getState().toggleMode()
+    expect(setApiMode).toHaveBeenCalledWith('real')
+    expect(useChannels.getState().mode).toBe('real')
+  })
+
+  it('setActiveCategory и setSearch обновляют фильтры', async () => {
+    const { useChannels } = await loadStore()
+
+    useChannels.getState().setActiveCategory('Кино')
+    useChannels.getState().setSearch('спорт')
+
+    expect(useChannels.getState().activeCategory).toBe('Кино')
+    expect(useChannels.getState().search).toBe('спорт')
+  })
+
+  it('при переполнении первым вытесняется самый большой чужой кэш', async () => {
+    localStorage.setItem(LANG_KEY, 'be')
+    await loadStore()
+    const { cacheWrite } = await import('../api/cache')
+    cacheWrite('genres.v1:be', 'b'.repeat(10_000))
+    cacheWrite('genres.v1:ru', 'r'.repeat(1_200_000))
+    cacheWrite('genres.v1:en', 'e'.repeat(1_200_000))
+
+    // вместе с текущей записью чужие кэши превысили бюджет — вытеснена большая
+    expect(localStorage.getItem('zala-web.cache.genres.v1:ru')).toBeNull()
+    expect(localStorage.getItem('zala-web.cache.genres.v1:en')).not.toBeNull()
+    expect(localStorage.getItem('zala-web.cache.genres.v1:be')).not.toBeNull()
+  })
+
+  it('без чужих кэшей вытеснять нечего, а ошибка доступа к хранилищу не ломает запись', async () => {    await loadStore()
+    const { cacheWrite } = await import('../api/cache')
+    localStorage.setItem('zala-web.favorites', '["1"]')
+    localStorage.setItem('zala-web.cache.other', '{}')
+
+    cacheWrite('genres.v1:ru', 'x'.repeat(2_100_000))
+    expect(localStorage.getItem('zala-web.cache.genres.v1:ru')).not.toBeNull()
+
+    // при вытеснении доступ к хранилищу может упасть — запись не должна срываться
+    const shim = window.localStorage
+    let reads = 0
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      get() {
+        if (reads++ === 0) return shim
+        throw new Error('denied')
+      },
+    })
+    try {
+      cacheWrite('genres.v1:ru', 'x'.repeat(2_100_000))
+    } finally {
+      Object.defineProperty(window, 'localStorage', { value: shim, configurable: true, writable: true })
+    }
+    expect(shim.getItem('zala-web.cache.genres.v1:ru')).not.toBeNull()
+  })
+})
+
 describe('filteredChannels', () => {
   const channels: Channel[] = [
     makeChannel('1', { name: 'Беларусь 1', subjects: ['Общедоступный пакет', 'HD'], hd: true }),
@@ -296,5 +657,13 @@ describe('filteredChannels', () => {
   it('поиск нечувствителен к регистру', async () => {
     const { filteredChannels } = await loadStore()
     expect(filteredChannels({ ...state, search: 'спорт' }, []).map((c) => c.name)).toEqual(['Спорт 1'])
+  })
+
+  it('категория ищется по полю category, если subjects нет', async () => {
+    const { filteredChannels } = await loadStore()
+    const st = { channels: [makeChannel('m', { category: 'Кино' })], activeCategory: 'Все', search: '' }
+
+    expect(filteredChannels({ ...st, activeCategory: 'Кино' }, []).map((c) => c.id)).toEqual(['m'])
+    expect(filteredChannels({ ...st, activeCategory: 'Спорт' }, [])).toEqual([])
   })
 })
