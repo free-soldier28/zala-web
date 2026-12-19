@@ -147,7 +147,8 @@ function TvStage({
         else if (key === 'left') { e.preventDefault(); apiRef.current?.stepArchive(-60); showInfo() }
         else if (key === 'right') { e.preventDefault(); apiRef.current?.stepArchive(60); showInfo() }
         else if (key === 'ok' || key === 'playpause') { e.preventDefault(); setPanel('controls') }
-        // «назад» на чистом видео не используется — браузер может выйти из полного экрана
+        // «назад» — самый быстрый путь к списку каналов: одна кнопка с любого пульта
+        else if (key === 'back') { e.preventDefault(); setPanel('channels') }
         return
       }
 

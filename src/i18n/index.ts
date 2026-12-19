@@ -105,7 +105,7 @@ const ru = {
   themeLight: 'светлая',
 
   // подсказки внизу экрана — какие кнопки что делают в текущей зоне
-  hintVideo: '↑↓ — переключить канал · ←→ — перемотка · OK — панель управления',
+  hintVideo: '↑↓ — переключить канал · ←→ — перемотка · OK — панель · «назад» — список каналов',
   hintControls: '←→ — кнопки · OK — выбрать · ↑↓ — канал · «назад» — скрыть',
   hintChannels: '↑↓ — канал · OK — включить · ← — категории · «назад» — закрыть',
   hintCategories: '↑↓ — категория · OK — выбрать · → — каналы · «назад» — закрыть',
@@ -192,7 +192,7 @@ export const messages = {
     themeDark: 'dark',
     themeLight: 'light',
 
-    hintVideo: '↑↓ — change channel · ←→ — rewind · OK — control bar',
+    hintVideo: '↑↓ — change channel · ←→ — rewind · OK — control bar · back — channel list',
     hintControls: '←→ — buttons · OK — select · ↑↓ — channel · back — hide',
     hintChannels: '↑↓ — channel · OK — watch · ← — categories · back — close',
     hintCategories: '↑↓ — category · OK — select · → — channels · back — close',
@@ -275,7 +275,7 @@ export const messages = {
     themeDark: 'цёмная',
     themeLight: 'светлая',
 
-    hintVideo: '↑↓ — пераключыць канал · ←→ — перамотка · OK — панель кіравання',
+    hintVideo: '↑↓ — пераключыць канал · ←→ — перамотка · OK — панэль · «назад» — спіс каналаў',
     hintControls: '←→ — кнопкі · OK — выбраць · ↑↓ — канал · «назад» — схаваць',
     hintChannels: '↑↓ — канал · OK — уключыць · утрымліваць OK — у выбранае · ← — катэгорыі · «назад» — закрыць',
     hintCategories: '↑↓ — катэгорыя · OK — выбраць · → — каналы · «назад» — закрыць',
