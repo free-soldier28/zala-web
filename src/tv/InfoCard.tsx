@@ -38,15 +38,18 @@ export function InfoCard({ channel, now, ending = false }: Props) {
 
       {/* канал — правый верхний угол */}
       <span className="flex shrink-0 items-center gap-[0.5em]">
-        {channel.logoUrl && (
-          <img
-            src={channel.logoUrl}
-            alt=""
-            className="h-[1.5em] w-[1.5em] object-contain"
-            onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
-          />
-        )}
-        <span className="font-mono text-[0.95em] tabular-nums text-white/60">{channel.number}</span>
+        {/* логотип, под ним — номер канала */}
+        <span className="flex flex-col items-center leading-none">
+          {channel.logoUrl && (
+            <img
+              src={channel.logoUrl}
+              alt=""
+              className="h-[1.5em] w-[1.5em] object-contain"
+              onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
+            />
+          )}
+          <span className="mt-[0.1em] font-mono text-[0.75em] tabular-nums text-white/60">{channel.number}</span>
+        </span>
         <span className="text-[1.15em] font-bold leading-tight text-white">{channel.name}</span>
         {channel.hd && (
           <span className="rounded-[0.3em] bg-white/15 px-[0.4em] py-[0.05em] text-[0.75em] font-bold text-white">HD</span>
