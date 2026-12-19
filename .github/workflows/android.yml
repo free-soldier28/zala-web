@@ -24,13 +24,13 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install platform and build-tools
+        # Android SDK уже предустановлен на ubuntu-latest (ANDROID_HOME);
+        # android-actions/setup-android@v3 падает на пакете 'tools', поэтому зовём sdkmanager напрямую
         run: |
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-34" "build-tools;35.0.0"
+          SDKMANAGER="$(command -v sdkmanager || find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}" -path '*/cmdline-tools/*/bin/sdkmanager' | head -1)"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;35.0.0"
 
       - name: Decode signing keystore
         env:
