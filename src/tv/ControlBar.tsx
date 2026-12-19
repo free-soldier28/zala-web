@@ -29,6 +29,7 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
 
   const isFav = favorites.includes(channel.id)
   const actions: Array<{ id: string; label: string; icon?: ReactNode; run: () => void; disabled?: boolean; active?: boolean }> = [
+    { id: 'fromStart', label: t('fromStart'), run: () => { const now = Date.now(); const first = programmes.find((p) => p.stop > now && now - p.start < api.archiveDepth * 1000); if (first) api.seekTo(first.start) }, disabled: !api.archiveAvailable },
     {
       id: 'rewind60',
       label: t('back60'),
@@ -66,7 +67,6 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
       // в прямом эфире вперёд мотать некуда — кнопка заблокирована
       disabled: !api.archiveAvailable || !api.archiveOn,
     },
-    { id: 'fromStart', label: t('fromStart'), run: () => { const now = Date.now(); const first = programmes.find((p) => p.stop > now && now - p.start < api.archiveDepth * 1000); if (first) api.seekTo(first.start) }, disabled: !api.archiveAvailable },
     { id: 'goLive', label: t('goLive'), run: api.goLive, disabled: !api.archiveOn },
     {
       id: 'mute',
