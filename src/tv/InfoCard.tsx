@@ -18,11 +18,12 @@ export function InfoCard({ channel, now, ending = false }: Props) {
 
   return (
     <div
-      className={`pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-[1.2em] bg-gradient-to-b from-black/80 via-black/40 to-transparent pb-[0.8em] pl-0 pr-[4%] pt-[1.8%] transition-opacity duration-500 ${
+      className={`pointer-events-none absolute inset-x-0 top-0 flex items-center justify-between gap-[1.2em] bg-gradient-to-b from-black/80 via-black/40 to-transparent px-[4%] pb-[0.8em] pt-[1.8%] transition-opacity duration-500 ${
         ending ? 'opacity-0' : 'opacity-100'
       }`}
     >
-      {/* что идёт — у самого левого края, время — на нижнем таймлайне */}
+      {/* что идёт — слева с тем же отступом, что и логотип от правого края;
+          время — на нижнем таймлайне */}
       <span className="min-w-0 truncate text-[1.05em] leading-none text-white/90">
         {now ? now.title : t('channels')}
       </span>
