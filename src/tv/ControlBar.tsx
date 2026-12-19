@@ -71,8 +71,16 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
       id: 'mute',
       label: api.muted ? t('sound') : t('mute'),
       icon: api.muted ? (
-        <svg viewBox="0 0 24 24" className="h-[1.2em] w-[1.2em] fill-current" aria-hidden>
-          <path d="M16.5 12 20 8.5 18.5 7 15 10.5 11.5 7 10 8.5 13.5 12 10 15.5 11.5 17 15 13.5 18.5 17 20 15.5zM4 9v6h4l5 4V5L8 9z" />
+        // «звук выключен»: динамик без волн + крупный крест с толстыми
+        // скруглёнными штрихами — тонкие линии на кнопке плохо читались
+        <svg viewBox="0 0 24 24" className="h-[1.2em] w-[1.2em]" aria-hidden>
+          <path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" />
+          <path
+            d="M15.6 9.4 21.6 15.4M21.6 9.4 15.6 15.4"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+          />
         </svg>
       ) : (
         <svg viewBox="0 0 24 24" className="h-[1.2em] w-[1.2em] fill-current" aria-hidden>
