@@ -149,8 +149,10 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
               key={c.id}
               data-row={c.id}
               onClick={() => { setRowIndex(i); setZone('channels'); onSelect(c) }}
-              className={`flex cursor-pointer items-center gap-[0.6em] px-[0.9em] py-[0.25em] ${
-                focused ? 'bg-white/15 ring-2 ring-inset ring-white' : ''
+              className={`mx-[0.35em] my-[0.08em] flex cursor-pointer items-center gap-[0.6em] rounded-[0.55em] px-[0.6em] py-[0.3em] transition-colors ${
+                focused
+                  ? 'bg-gradient-to-r from-white/20 via-white/10 to-transparent ring-1 ring-inset ring-white/35'
+                  : ''
               }`}
             >
               {/* номер канала — надстрочная подпись над названием (как в TV-гайдах) */}
