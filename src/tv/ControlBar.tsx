@@ -175,20 +175,14 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
         </div>
       )}
 
-      {/* статус: прямой эфир или отставание */}
-      <div className="mb-[0.5em] flex items-baseline gap-[1em] text-[1.05em] text-white">
-        {api.archiveOn ? (
-          <>
-            <span className="rounded bg-white/15 px-[0.5em] py-[0.05em] font-bold uppercase tracking-wide">{t('archive')}</span>
-            <span className="font-mono tabular-nums">−{fmtHms(api.lagSec)}</span>
-            <button onClick={api.goLive} className="rounded bg-white/20 px-[0.7em] py-[0.1em] font-semibold hover:bg-white/30">
-              {t('goLive')}
-            </button>
-          </>
-        ) : (
-          <span className="rounded bg-live px-[0.5em] py-[0.05em] font-bold uppercase tracking-wide text-white">{t('live')}</span>
-        )}
-      </div>
+      {/* подписи «архив»/«прямой эфир» не нужны: по таймлайну видно, запись
+          это или эфир (точка левее риски эфира); в архиве оставляем только
+          отставание от эфира — кнопка «В эфир» есть в ряду кнопок */}
+      {api.archiveOn && (
+        <div className="mb-[0.5em] flex items-baseline gap-[1em] text-[1.05em] text-white">
+          <span className="font-mono tabular-nums">−{fmtHms(api.lagSec)}</span>
+        </div>
+      )}
 
       {/* кнопки */}
       <div ref={listRef} className="flex items-center gap-[0.5em] overflow-x-auto pb-[0.2em]">
