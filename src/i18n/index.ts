@@ -107,7 +107,7 @@ const ru = {
   // подсказки внизу экрана — какие кнопки что делают в текущей зоне
   hintVideo: '↑↓ — переключить канал · ←→ — перемотка · OK — панель управления',
   hintControls: '←→ — кнопки · OK — выбрать · ↑↓ — канал · «назад» — скрыть',
-  hintChannels: '↑↓ — канал · OK — включить · удерживать OK — в избранное · ← — категории · «назад» — закрыть',
+  hintChannels: '↑↓ — канал · OK — включить · ← — категории · «назад» — закрыть',
   hintCategories: '↑↓ — категория · OK — выбрать · → — каналы · «назад» — закрыть',
   hintProgramme: '↑↓ — передача · ←→ — день · OK — смотреть · «назад» — закрыть',
   hintMenu: '↑↓ — пункт · OK — выбрать · «назад» — закрыть',
@@ -194,7 +194,7 @@ export const messages = {
 
     hintVideo: '↑↓ — change channel · ←→ — rewind · OK — control bar',
     hintControls: '←→ — buttons · OK — select · ↑↓ — channel · back — hide',
-    hintChannels: '↑↓ — channel · OK — watch · hold OK — favourite · ← — categories · back — close',
+    hintChannels: '↑↓ — channel · OK — watch · ← — categories · back — close',
     hintCategories: '↑↓ — category · OK — select · → — channels · back — close',
     hintProgramme: '↑↓ — programme · ←→ — day · OK — watch · back — close',
     hintMenu: '↑↓ — item · OK — select · back — close',

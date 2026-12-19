@@ -24,7 +24,9 @@ export function ChannelLogo({ channel, size = 'md' }: { channel: Channel; size?:
           src={channel.logoUrl}
           alt={channel.name}
           loading="lazy"
-          className="h-full w-full object-contain p-1"
+          // логотипы каналов часто белые квадратные плитки — скругляем картинку
+          // вместе с контейнером, иначе углы торчат за скруглённый фон
+          className="h-full w-full rounded-[inherit] object-contain p-1"
           onError={() => setFailed(true)}
         />
       </span>
