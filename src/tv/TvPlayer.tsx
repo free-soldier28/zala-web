@@ -231,26 +231,31 @@ function TvStage({
             onToggleFullscreen={toggleFullscreen}
           />
         )}
-
-        <p className="pointer-events-none absolute bottom-[1.5%] right-[5%] z-30 text-[0.95em] text-white/55">{hint}</p>
       </>
     )
   }, [channel, now, panel, programmes, restOfDay, infoUntil, infoClosing, focusResetKey,
-      closePanel, openChannels, openProgramme, openMenu, toggleFullscreen, hint, setPanel, setTimeshift])
+      closePanel, openChannels, openProgramme, openMenu, toggleFullscreen, setPanel, setTimeshift])
 
   return (
-    <div className="h-full w-full">
-      <VideoPlayer
-        src={channel.streamUrl}
-        title={channel.name}
-        subtitle={now ? `${fmtTime(now.start)}–${fmtTime(now.stop)} · ${now.title}` : undefined}
-        forceLive={channel.source === 'real'}
-        archiveSeconds={archiveDepth}
-        programmes={programmes}
-        tv
-      >
-        {renderPanels}
-      </VideoPlayer>
+    <div className="flex h-full w-full flex-col bg-black">
+      {/* видео занимает всё, что осталось над нижней полосой подсказки */}
+      <div className="relative min-h-0 flex-1">
+        <VideoPlayer
+          src={channel.streamUrl}
+          title={channel.name}
+          subtitle={now ? `${fmtTime(now.start)}–${fmtTime(now.stop)} · ${now.title}` : undefined}
+          forceLive={channel.source === 'real'}
+          archiveSeconds={archiveDepth}
+          programmes={programmes}
+          tv
+        >
+          {renderPanels}
+        </VideoPlayer>
+      </div>
+      {/* подсказка пульта вынесена за пределы картинки — не налезает на видео */}
+      <p className="pointer-events-none shrink-0 select-none bg-black px-[4%] py-[0.35em] text-right text-[0.9em] text-white/55">
+        {hint}
+      </p>
     </div>
   )
 }
