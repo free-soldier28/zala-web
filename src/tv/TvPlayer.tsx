@@ -7,6 +7,7 @@ import { VideoPlayer, type PlayerApi } from '../components/player/VideoPlayer'
 import { useT, fmtTime } from '../i18n'
 import { tvKey } from './keys'
 import { cycleIndex } from './nav'
+import { pickChannel } from './playback'
 import { timelineFor } from './timeline'
 import { TimelineBar } from './TimelineBar'
 import { InfoCard } from './InfoCard'
@@ -53,8 +54,14 @@ export function TvPlayer() {
     if (channels.length < 2) return
     const idx = channels.findIndex((c) => c.id === channel?.id)
     const target = channels[cycleIndex(channels.length, Math.max(0, idx), delta)]
-    if (target) setChannel(target.id, null, !target.adult)
+    if (target) pickChannel(target, setChannel)
   }, [channels, channel?.id, setChannel])
+
+  /** Выбор канала из левого списка: включить поток и закрыть панель. */
+  const selectChannel = useCallback((picked: Channel) => {
+    pickChannel(picked, setChannel)
+    setPanel('none')
+  }, [setChannel])
 
   // канал сменился (стрелкой или из списка) — плашка и закрытие панелей
   const shownId = useRef(channel?.id)
@@ -85,6 +92,7 @@ export function TvPlayer() {
       /** каждое открытие списка — новый ключ: курсор начинается с текущего канала */
       focusResetKey={openCount.current++}
       stepChannel={stepChannel}
+      selectChannel={selectChannel}
       closePanel={closePanel}
       showInfo={showInfo}
     />
@@ -104,6 +112,8 @@ interface StageProps {
   infoClosing: boolean
   focusResetKey: number
   stepChannel(delta: number): void
+  /** выбрать канал из левого списка */
+  selectChannel(channel: Channel): void
   closePanel(): void
   /** показать плашку канала заново (после перехода стрелками из панели) */
   showInfo(): void
@@ -112,7 +122,7 @@ interface StageProps {
 /** Развёртка экрана: один обработчик клавиш раздаёт их по открытым панелям. */
 function TvStage({
   channel, now, programmes, restOfDay, archiveDepth,
-  panel, setPanel, infoUntil, infoClosing, focusResetKey, stepChannel, closePanel, showInfo,
+  panel, setPanel, infoUntil, infoClosing, focusResetKey, stepChannel, selectChannel, closePanel, showInfo,
 }: StageProps) {
   const t = useT()
   const setTimeshift = usePlayer((s) => s.setTimeshift)
@@ -232,7 +242,7 @@ function TvStage({
           <ChannelListPanel
             open
             apiRef={channelsRef}
-            onSelect={() => setPanel('none')}
+            onSelect={selectChannel}
             currentId={channel.id}
             focusResetKey={focusResetKey}
           />
@@ -259,7 +269,7 @@ function TvStage({
       </>
     )
   }, [channel, now, panel, programmes, restOfDay, infoUntil, infoClosing, focusResetKey,
-      closePanel, openChannels, openProgramme, openMenu, toggleFullscreen, setPanel, setTimeshift])
+      selectChannel, closePanel, openChannels, openProgramme, openMenu, toggleFullscreen, setPanel, setTimeshift])
 
   return (
     <div className="flex h-full w-full flex-col bg-black">

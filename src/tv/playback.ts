@@ -14,3 +14,14 @@ export function playChannelFrom(channelId: string, startAt: number | null, persi
 export function setTimeshiftFor(startAt: number | null): void {
   usePlayer.getState().setTimeshift(startAt)
 }
+
+/**
+ * Включить канал из списка или по шагу ↑↓: всегда в прямой эфир (startAt=null),
+ * а каналы для взрослых не запоминаются как последний канал.
+ */
+export function pickChannel(
+  channel: { id: string; adult?: boolean },
+  setChannel: (id: string, startAt: number | null, persist: boolean) => void,
+): void {
+  setChannel(channel.id, null, !channel.adult)
+}
