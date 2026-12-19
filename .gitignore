@@ -6,3 +6,6 @@ tsconfig.tsbuildinfo
 
 # отчёт покрытия (npm run test:coverage)
 coverage/
+
+# сборка Android-обёртки
+android/build/
