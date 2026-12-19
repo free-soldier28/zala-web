@@ -5,11 +5,11 @@ describe('timelineSegments', () => {
   const progStart = 0
   const progStop = 3600_000
 
-  it('архив покрывает всю передачу: цветной участок от начала до эфира', () => {
+  it('архив покрывает всю передачу: светлый участок от начала до эфира', () => {
     const seg = timelineSegments({
       progStart, progStop, posTs: 1800_000, liveTs: 1800_000, archiveDepthSec: 48 * 3600,
     })
-    expect(seg).toEqual({ dot: 50, seekLeft: 0, seekWidth: 50, live: 50 })
+    expect(seg).toEqual({ dot: 50, seekLeft: 0, seekWidth: 50 })
   })
 
   it('короткий архив: перематывается только последний час', () => {
@@ -21,17 +21,15 @@ describe('timelineSegments', () => {
     expect(seg.seekLeft).toBeCloseTo(60)
     expect(seg.seekWidth).toBeCloseTo(40)
     expect(seg.dot).toBe(100)
-    expect(seg.live).toBe(100)
   })
 
-  it('в архиве точка левее края эфира, а цветной участок тянется до эфира', () => {
+  it('в архиве точка левее края эфира, а светлый участок тянется до эфира', () => {
     const seg = timelineSegments({
       progStart, progStop, posTs: 600_000, liveTs: 1200_000, archiveDepthSec: 48 * 3600,
     })
     expect(seg.dot).toBeCloseTo(100 / 6)
     expect(seg.seekLeft).toBe(0)
     expect(seg.seekWidth).toBeCloseTo(100 / 3)
-    expect(seg.live).toBeCloseTo(100 / 3)
   })
 
   it('начало передачи старше архива не перематывается', () => {
@@ -44,7 +42,7 @@ describe('timelineSegments', () => {
     expect(seg.seekWidth).toBeCloseTo(25)
   })
 
-  it('без архива цветного участка нет', () => {
+  it('без архива светлого участка нет', () => {
     const seg = timelineSegments({
       progStart, progStop, posTs: 1800_000, liveTs: 1800_000, archiveDepthSec: 0,
     })
@@ -56,14 +54,12 @@ describe('timelineSegments', () => {
       progStart, progStop, posTs: -5000, liveTs: -5000, archiveDepthSec: 3600,
     })
     expect(before.dot).toBe(0)
-    expect(before.live).toBe(0)
     expect(before.seekWidth).toBe(0)
 
     const after = timelineSegments({
       progStart, progStop, posTs: progStop + 5000, liveTs: progStop + 5000, archiveDepthSec: 3600,
     })
     expect(after.dot).toBe(100)
-    expect(after.live).toBe(100)
   })
 
   it('timelineFor переводит состояние плеера в проценты', () => {
@@ -71,7 +67,6 @@ describe('timelineSegments', () => {
     // отставание 10 минут (600 с) при позиции 30 минут от начала
     const seg = timelineFor(prog, 1800, 600, 48 * 3600)
     expect(seg.dot).toBe(50)
-    expect(seg.live).toBeCloseTo(66.67, 1)
     expect(seg.seekLeft).toBe(0)
     expect(seg.seekWidth).toBeCloseTo(66.67, 1)
   })

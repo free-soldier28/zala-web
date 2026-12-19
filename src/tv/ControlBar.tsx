@@ -167,11 +167,8 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
             <span className="min-w-0 flex-1 truncate text-center text-white">{api.prog.title}</span>
             <span>{fmtTime(api.prog.stop)}</span>
           </div>
-          {/* цвет — то, что можно перемотать; точка — где сейчас воспроизведение */}
-          <TimelineBar
-            seg={timelineFor(api.prog, api.progPos, api.lagSec, api.archiveDepth)}
-            archiveOn={api.archiveOn}
-          />
+          {/* светлая часть — можно перемотать, тёмная — будущий эфир; точка — позиция */}
+          <TimelineBar seg={timelineFor(api.prog, api.progPos, api.lagSec, api.archiveDepth)} />
         </div>
       )}
 

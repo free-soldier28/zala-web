@@ -209,10 +209,7 @@ function TvStage({
             <div className="flex items-center gap-[0.8em] font-mono text-[0.95em] leading-none tabular-nums text-white/85">
               <span>{fmtTime(prog.start)}</span>
               <span className="min-w-0 flex-1">
-                <TimelineBar
-                  seg={timelineFor(prog, api.progPos, api.lagSec, api.archiveDepth)}
-                  archiveOn={api.archiveOn}
-                />
+                <TimelineBar seg={timelineFor(prog, api.progPos, api.lagSec, api.archiveDepth)} />
               </span>
               <span>{fmtTime(prog.stop)}</span>
             </div>
