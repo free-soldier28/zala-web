@@ -253,7 +253,7 @@ function TvStage({
         </VideoPlayer>
       </div>
       {/* подсказка пульта вынесена за пределы картинки — не налезает на видео */}
-      <p className="pointer-events-none shrink-0 select-none bg-black px-[4%] py-[0.35em] text-right text-[0.9em] text-white/55">
+      <p className="pointer-events-none shrink-0 select-none bg-black px-[4%] py-[0.35em] text-center text-[0.9em] text-white/55">
         {hint}
       </p>
     </div>
