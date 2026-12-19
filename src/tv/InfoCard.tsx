@@ -42,10 +42,16 @@ export function InfoCard({ channel, now, ending = false }: Props) {
 
         {/* канал — правый верхний угол: название, затем логотип у самого края */}
         <span className="flex shrink-0 items-center gap-[0.5em]">
-          <span className="text-[1.15em] font-bold leading-none text-white">{channel.name}</span>
-          {channel.hd && (
-            <span className="rounded-[0.3em] bg-white/15 px-[0.4em] py-[0.05em] text-[0.75em] font-bold leading-none text-white">HD</span>
-          )}
+          {/* название; HD висит под его правым краем — конец названия прижат
+              к фиксированному логотипу, поэтому метка стоит на одном месте */}
+          <span className="relative text-[1.15em] font-bold leading-none text-white">
+            {channel.name}
+            {channel.hd && (
+              <span className="absolute right-0 top-full mt-[0.27em] rounded-[0.25em] bg-white/15 px-[0.45em] py-[0.12em] text-[0.6em] font-bold leading-none text-white">
+                HD
+              </span>
+            )}
+          </span>
           {/* логотип одного размера; номер висит под ним и не раздвигает строку,
               поэтому название и левый текст стоят по центру логотипа */}
           <span className="relative flex h-[1.6em] w-[1.6em] shrink-0 items-center justify-center">
