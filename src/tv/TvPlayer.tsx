@@ -5,7 +5,8 @@ import { usePlayer } from '../store/player'
 import { useChannels } from '../store/channels'
 import { VideoPlayer, type PlayerApi } from '../components/player/VideoPlayer'
 import { useT, fmtTime } from '../i18n'
-import { tvKeyPress } from './keys'
+import { tvKey } from './keys'
+import { createHoldRepeater } from './holdRepeat'
 import { cycleIndex } from './nav'
 import { pickChannel } from './playback'
 import { timelineFor } from './timeline'
@@ -144,24 +145,49 @@ function TvStage({
   const programmeRef = useRef<{ handleKey(key: string): boolean } | null>(null)
   const menuRef = useRef<{ handleKey(key: string): boolean } | null>(null)
 
+  // актуальный stepChannel для таймера удержания: сам таймер не должен
+  // пересоздаваться при смене канала (callback меняет идентичность)
+  const stepChannelRef = useRef(stepChannel)
+  stepChannelRef.current = stepChannel
+  const holdRef = useRef<ReturnType<typeof createHoldRepeater> | null>(null)
+  if (holdRef.current === null) {
+    holdRef.current = createHoldRepeater((dir) => stepChannelRef.current(dir))
+  }
+  useEffect(() => () => holdRef.current?.stop(), [])
+
   useEffect(() => {
+    if (panel !== 'none') holdRef.current?.stop()
+    const onKeyUp = (e: KeyboardEvent) => {
+      const key = tvKey(e)
+      if (key !== 'up' && key !== 'down') return
+      if (panel !== 'none') { holdRef.current?.stop(); return }
+      // Новый APK помечает настоящий keyup флагом zalaRelease; старый шлёт
+      // синтетический keyup синхронно за каждым keydown — его игнорируем.
+      const release = (e as KeyboardEvent & { zalaRelease?: boolean }).zalaRelease === true
+      holdRef.current?.onKeyUp(key === 'down' ? 1 : -1, release)
+    }
     const onKey = (e: KeyboardEvent) => {
-      const key = tvKeyPress(e)
+      const key = tvKey(e)
       if (!key) return
-      // не-стрелочные клавиши не должны срабатывать на автоповторе
-      if (e.repeat && key !== 'left' && key !== 'right') return
 
       if (panel === 'none') {
-        if (key === 'up') { e.preventDefault(); stepChannel(-1) }
-        else if (key === 'down') { e.preventDefault(); stepChannel(1) }
+        if (key === 'up' || key === 'down') {
+          e.preventDefault()
+          holdRef.current?.onKeyDown(key === 'down' ? 1 : -1, e.repeat === true)
+          return
+        }
+        // остальные клавиши на автоповторе не повторяем; ←→ — перемотка
+        if (e.repeat && key !== 'left' && key !== 'right') return
         // перемотка: показываем таймлайн с точкой, чтобы видеть, куда ушло время
-        else if (key === 'left') { e.preventDefault(); apiRef.current?.stepArchive(-60); showInfo() }
+        if (key === 'left') { e.preventDefault(); apiRef.current?.stepArchive(-60); showInfo() }
         else if (key === 'right') { e.preventDefault(); apiRef.current?.stepArchive(60); showInfo() }
         else if (key === 'ok' || key === 'playpause') { e.preventDefault(); setPanel('controls') }
         // «назад» — самый быстрый путь к списку каналов: одна кнопка с любого пульта
         else if (key === 'back') { e.preventDefault(); setPanel('channels') }
         return
       }
+      // в панелях удержание не повторяем — одно нажатие = один шаг
+      if (e.repeat) return
 
       // открытая панель первой пробует израсходовать клавишу
       const handler =
@@ -177,7 +203,7 @@ function TvStage({
       // стрелки, которые панель не взяла, листают канал с закрытой панелью
       if (key === 'up' || key === 'down') {
         e.preventDefault()
-        stepChannel(key === 'up' ? -1 : 1)
+        stepChannelRef.current(key === 'up' ? -1 : 1)
         setPanel('none')
         showInfo()
       } else if (key === 'back') {
@@ -186,8 +212,12 @@ function TvStage({
       }
     }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [panel, stepChannel, closePanel, setPanel, showInfo])
+    window.addEventListener('keyup', onKeyUp)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKeyUp)
+    }
+  }, [panel, closePanel, setPanel, showInfo])
 
   // подсказка внизу: какие кнопки работают в текущей зоне
   const hint = panel === 'none' ? t('hintVideo')

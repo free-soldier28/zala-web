@@ -184,16 +184,32 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void sendKey(String key, boolean repeat) {
-        if (web == null) return;
+    private static String eventJson(String key) {
         int kc = jsKeyCode(key);
-        String rep = repeat ? "true" : "false";
-        String ev = "key:'" + key + "',code:'" + key + "',keyCode:" + kc + ",which:" + kc
+        return "key:'" + key + "',code:'" + key + "',keyCode:" + kc + ",which:" + kc
                 + ",bubbles:true,cancelable:true";
-        String js = "(function(){"
-                + "window.dispatchEvent(new KeyboardEvent('keydown',{" + ev + ",repeat:" + rep + "}));"
-                + "window.dispatchEvent(new KeyboardEvent('keyup',{" + ev + "}));"
-                + "})()";
+    }
+
+    /** keydown: repeat=true приходит при удержании кнопки (ACTION_DOWN с repeatCount). */
+    private void sendKeyDown(String key, boolean repeat) {
+        if (web == null) return;
+        String ev = eventJson(key);
+        String js = "(function(){window.dispatchEvent(new KeyboardEvent('keydown',{" + ev
+                + ",repeat:" + (repeat ? "true" : "false") + "}));})()";
+        web.evaluateJavascript(js, null);
+    }
+
+    /**
+     * keyup при отпускании кнопки. Флаг zalaRelease отличает настоящее
+     * отпускание от синтетического keyup, который старые версии обёртки
+     * отправляли сразу за каждым keydown.
+     */
+    private void sendKeyUp(String key) {
+        if (web == null) return;
+        String ev = eventJson(key);
+        String js = "(function(){var e=new KeyboardEvent('keyup',{" + ev
+                + ",repeat:false});Object.defineProperty(e,'zalaRelease',{value:true});"
+                + "window.dispatchEvent(e);})()";
         web.evaluateJavascript(js, null);
     }
 
@@ -202,9 +218,11 @@ public class MainActivity extends Activity {
         String key = keyFor(event.getKeyCode());
         if (key != null) {
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                sendKey(key, event.getRepeatCount() > 0);
+                sendKeyDown(key, event.getRepeatCount() > 0);
+            } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                sendKeyUp(key);
             }
-            return true; // поглощаем и keyup, чтобы WebView не двигал фокус сам
+            return true; // поглощаем события, чтобы WebView не двигал фокус сам
         }
         return super.dispatchKeyEvent(event);
     }
@@ -212,6 +230,7 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         // запасной путь, если система всё же прислала Back не через dispatchKeyEvent
-        sendKey("Escape", false);
+        sendKeyDown("Escape", false);
+        sendKeyUp("Escape");
     }
 }

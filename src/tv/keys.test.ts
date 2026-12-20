@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { tvKey, tvKeyPress } from './keys'
+import { tvKey } from './keys'
 
 describe('tvKey — кнопки пульта', () => {
   it('стрелки и OK', () => {
@@ -42,22 +42,5 @@ describe('tvKey — кнопки пульта', () => {
     expect(tvKey({ key: 'a', keyCode: 65 })).toBeNull()
     expect(tvKey({ key: 'Shift', keyCode: 16 })).toBeNull()
     expect(tvKey({ key: 'Unidentified', keyCode: 9999 })).toBeNull()
-  })
-})
-
-describe('tvKeyPress — удержание кнопок', () => {
-  it('автоповтор ↑↓ не переключает каналы после отпускания', () => {
-    // первое нажатие обрабатывается
-    expect(tvKeyPress({ key: 'ArrowDown' })).toBe('down')
-    expect(tvKeyPress({ key: 'ArrowUp' })).toBe('up')
-    // повторы удержания — нет
-    expect(tvKeyPress({ key: 'ArrowDown', repeat: true })).toBeNull()
-    expect(tvKeyPress({ key: 'ArrowUp', repeat: true })).toBeNull()
-    expect(tvKeyPress({ key: 'Unidentified', keyCode: 40, repeat: true })).toBeNull()
-  })
-
-  it('для перемотки ←→ автоповтор по-прежнему работает', () => {
-    expect(tvKeyPress({ key: 'ArrowLeft', repeat: true })).toBe('left')
-    expect(tvKeyPress({ key: 'ArrowRight', repeat: true })).toBe('right')
   })
 })
