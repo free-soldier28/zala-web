@@ -1,4 +1,4 @@
-import { useEffect, useState, type MutableRefObject, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import type { Channel, Programme } from '../api'
 import { useFavorites } from '../store/favorites'
 import { fmtTime, useT } from '../i18n'
@@ -134,6 +134,12 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
     if (actions[btn]?.disabled) setBtn(move(btn, 1))
   }, [btn, api.archiveOn, api.archiveAvailable]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // выбранная кнопка всегда в зоне видимости (скролл есть, полосы прокрутки нет)
+  const listRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    listRef.current?.children[Math.min(btn, actions.length - 1)]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [btn]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleKey = (key: string): boolean => {
     if (key === 'ArrowLeft') { setBtn((b) => move(b, -1)); return true }
     if (key === 'ArrowRight') { setBtn((b) => move(b, 1)); return true }
@@ -176,16 +182,19 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
         </div>
       )}
 
-      {/* кнопки: без горизонтального скролла; если в длинной локали не
-          помещаются в строку — переносятся, но не обрезаются */}
-      <div className="flex flex-wrap items-center justify-between gap-x-[0.35em] gap-y-[0.25em] px-[0.1em] py-[0.15em]">
+      {/* кнопки в одну строку: если не помещаются — список скроллится
+          к выбранной кнопке, но полоса прокрутки скрыта */}
+      <div
+        ref={listRef}
+        className="flex items-center gap-[0.5em] overflow-x-auto px-[0.15em] py-[0.15em] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+      >
         {actions.map((action, i) => (
           <button
             key={action.id}
             data-action={action.id}
             disabled={action.disabled}
             onClick={action.run}
-            className={`shrink-0 whitespace-nowrap rounded-[0.4em] px-[0.55em] py-[0.4em] text-[1em] font-semibold transition ${
+            className={`shrink-0 whitespace-nowrap rounded-[0.45em] px-[1em] py-[0.5em] text-[1.15em] font-semibold transition ${
               i === btn
                 ? 'bg-white text-black ring-4 ring-white/90'
                 : action.active

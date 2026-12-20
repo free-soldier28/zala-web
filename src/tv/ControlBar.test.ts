@@ -42,12 +42,13 @@ function render() {
   )
 }
 
-describe('ControlBar — ряд кнопок без скролла', () => {
-  it('не использует горизонтальную прокрутку и не обрезает кнопки', () => {
+describe('ControlBar — ряд кнопок в одну строку со скрытым скроллом', () => {
+  it('не переносит кнопки на вторую строку и скрывает полосу прокрутки', () => {
     const html = render()
-    expect(html).not.toContain('overflow-x-auto')
-    expect(html).not.toContain('overflow-hidden')
-    expect(html).toContain('flex-wrap')
+    expect(html).not.toContain('flex-wrap')
+    expect(html).toContain('overflow-x-auto')
+    expect(html).toContain('scrollbar-width:none')
+    expect(html).toContain('webkit-scrollbar')
   })
 
   it('все кнопки, включая «Меню», присутствуют в разметке', () => {
