@@ -3,6 +3,7 @@ import type Hls from 'hls.js'
 import type { Programme } from '../../api'
 import { castChannel, loadCast, type CastContext } from '../../cast'
 import { fmtTime as fmtClock, useT } from '../../i18n'
+import { VIDEO_POSTER } from './poster'
 
 /** Состояние плеера и управление им — для внешних панелей (телевизионный интерфейс). */
 export interface PlayerApi {
@@ -502,6 +503,7 @@ export function VideoPlayer({
       <video
         ref={videoRef}
         className="h-full w-full object-contain"
+        poster={VIDEO_POSTER}
         playsInline
         autoPlay
         // AirPlay доступен только если элемент это разрешает
