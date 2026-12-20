@@ -5,7 +5,7 @@ import { usePlayer } from '../store/player'
 import { useChannels } from '../store/channels'
 import { VideoPlayer, type PlayerApi } from '../components/player/VideoPlayer'
 import { useT, fmtTime } from '../i18n'
-import { tvKey } from './keys'
+import { tvKeyPress } from './keys'
 import { cycleIndex } from './nav'
 import { pickChannel } from './playback'
 import { timelineFor } from './timeline'
@@ -145,10 +145,10 @@ function TvStage({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const key = tvKey(e)
+      const key = tvKeyPress(e)
       if (!key) return
-      // удержание имеет смысл только у стрелок
-      if (e.repeat && key !== 'up' && key !== 'down' && key !== 'left' && key !== 'right') return
+      // не-стрелочные клавиши не должны срабатывать на автоповторе
+      if (e.repeat && key !== 'left' && key !== 'right') return
 
       if (panel === 'none') {
         if (key === 'up') { e.preventDefault(); stepChannel(-1) }

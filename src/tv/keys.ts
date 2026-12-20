@@ -81,3 +81,18 @@ export function tvKey(e: KeyLike): TvKey | null {
   if (!unnamed && code < 256) return null
   return BY_CODE[code] ?? null
 }
+
+/**
+ * Клавиша для обработки нажатия с учётом автоповтора.
+ *
+ * Удержание ↑↓ на пульте присылает поток keydown с repeat=true; канал
+ * переключается асинхронно, и очередь повторов продолжает щёлкать уже после
+ * отпускания кнопки. Поэтому автоповтор ↑↓ игнорируем — одно нажатие = один
+ * шаг. Для ←→ повтор оставляем: там он нужен для перемотки.
+ */
+export function tvKeyPress(e: KeyLike): TvKey | null {
+  const key = tvKey(e)
+  if (!key) return null
+  if (e.repeat && (key === 'up' || key === 'down')) return null
+  return key
+}
