@@ -7,7 +7,7 @@ import { VideoPlayer, type PlayerApi } from '../components/player/VideoPlayer'
 import { useT, fmtTime } from '../i18n'
 import { tvKey } from './keys'
 import { createHoldRepeater } from './holdRepeat'
-import { cycleIndex } from './nav'
+import { cycleIndex, dispatchArrow } from './nav'
 import { pickChannel } from './playback'
 import { timelineFor } from './timeline'
 import { TimelineBar } from './TimelineBar'
@@ -149,18 +149,32 @@ function TvStage({
   // пересоздаваться при смене канала (callback меняет идентичность)
   const stepChannelRef = useRef(stepChannel)
   stepChannelRef.current = stepChannel
+  const arrowStepRef = useRef<(dir: 1 | -1) => void>(() => {})
+  arrowStepRef.current = (dir) => {
+    const handler =
+      panel === 'controls' ? controlBarRef.current
+      : panel === 'channels' ? channelsRef.current
+      : panel === 'programme' ? programmeRef.current
+      : panel === 'menu' ? menuRef.current
+      : null
+    dispatchArrow(dir, {
+      panel,
+      handlePanel: (rawKey) => handler?.handleKey(rawKey) ?? false,
+      stepChannel: (d) => stepChannelRef.current(d),
+      closePanel: () => setPanel('none'),
+      showInfo,
+    })
+  }
   const holdRef = useRef<ReturnType<typeof createHoldRepeater> | null>(null)
   if (holdRef.current === null) {
-    holdRef.current = createHoldRepeater((dir) => stepChannelRef.current(dir))
+    holdRef.current = createHoldRepeater((dir) => arrowStepRef.current(dir))
   }
   useEffect(() => () => holdRef.current?.stop(), [])
 
   useEffect(() => {
-    if (panel !== 'none') holdRef.current?.stop()
     const onKeyUp = (e: KeyboardEvent) => {
       const key = tvKey(e)
       if (key !== 'up' && key !== 'down') return
-      if (panel !== 'none') { holdRef.current?.stop(); return }
       // Новый APK помечает настоящий keyup флагом zalaRelease; старый шлёт
       // синтетический keyup синхронно за каждым keydown — его игнорируем.
       const release = (e as KeyboardEvent & { zalaRelease?: boolean }).zalaRelease === true
@@ -170,12 +184,15 @@ function TvStage({
       const key = tvKey(e)
       if (!key) return
 
+      // ↑↓ работают и на видео, и в открытых панелях (через dispatchArrow),
+      // с автоповтором удержания и остановкой при отпускании
+      if (key === 'up' || key === 'down') {
+        e.preventDefault()
+        holdRef.current?.onKeyDown(key === 'down' ? 1 : -1, e.repeat === true)
+        return
+      }
+
       if (panel === 'none') {
-        if (key === 'up' || key === 'down') {
-          e.preventDefault()
-          holdRef.current?.onKeyDown(key === 'down' ? 1 : -1, e.repeat === true)
-          return
-        }
         // остальные клавиши на автоповторе не повторяем; ←→ — перемотка
         if (e.repeat && key !== 'left' && key !== 'right') return
         // перемотка: показываем таймлайн с точкой, чтобы видеть, куда ушло время
@@ -186,7 +203,7 @@ function TvStage({
         else if (key === 'back') { e.preventDefault(); setPanel('channels') }
         return
       }
-      // в панелях удержание не повторяем — одно нажатие = один шаг
+      // в панелях остальные клавиши (←→, OK, назад) на удержании не повторяем
       if (e.repeat) return
 
       // открытая панель первой пробует израсходовать клавишу
@@ -200,13 +217,7 @@ function TvStage({
         e.preventDefault()
         return
       }
-      // стрелки, которые панель не взяла, листают канал с закрытой панелью
-      if (key === 'up' || key === 'down') {
-        e.preventDefault()
-        stepChannelRef.current(key === 'up' ? -1 : 1)
-        setPanel('none')
-        showInfo()
-      } else if (key === 'back') {
+      if (key === 'back') {
         e.preventDefault()
         closePanel()
       }
