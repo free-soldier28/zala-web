@@ -133,6 +133,36 @@ public class MainActivity extends Activity {
     /** Кнопка пульта -> имя клавиши для страницы (совпадает с src/tv/keys.ts). */
     private static String keyFor(int keyCode) {
         switch (keyCode) {
+            case KeyEvent.KEYCODE_0:
+            case KeyEvent.KEYCODE_NUMPAD_0:
+                return "0";
+            case KeyEvent.KEYCODE_1:
+            case KeyEvent.KEYCODE_NUMPAD_1:
+                return "1";
+            case KeyEvent.KEYCODE_2:
+            case KeyEvent.KEYCODE_NUMPAD_2:
+                return "2";
+            case KeyEvent.KEYCODE_3:
+            case KeyEvent.KEYCODE_NUMPAD_3:
+                return "3";
+            case KeyEvent.KEYCODE_4:
+            case KeyEvent.KEYCODE_NUMPAD_4:
+                return "4";
+            case KeyEvent.KEYCODE_5:
+            case KeyEvent.KEYCODE_NUMPAD_5:
+                return "5";
+            case KeyEvent.KEYCODE_6:
+            case KeyEvent.KEYCODE_NUMPAD_6:
+                return "6";
+            case KeyEvent.KEYCODE_7:
+            case KeyEvent.KEYCODE_NUMPAD_7:
+                return "7";
+            case KeyEvent.KEYCODE_8:
+            case KeyEvent.KEYCODE_NUMPAD_8:
+                return "8";
+            case KeyEvent.KEYCODE_9:
+            case KeyEvent.KEYCODE_NUMPAD_9:
+                return "9";
             case KeyEvent.KEYCODE_DPAD_UP:
             case KeyEvent.KEYCODE_CHANNEL_DOWN:
                 return "ArrowUp";
@@ -168,6 +198,16 @@ public class MainActivity extends Activity {
 
     private static int jsKeyCode(String key) {
         switch (key) {
+            case "0": return 48;
+            case "1": return 49;
+            case "2": return 50;
+            case "3": return 51;
+            case "4": return 52;
+            case "5": return 53;
+            case "6": return 54;
+            case "7": return 55;
+            case "8": return 56;
+            case "9": return 57;
             case "ArrowLeft": return 37;
             case "ArrowUp": return 38;
             case "ArrowRight": return 39;

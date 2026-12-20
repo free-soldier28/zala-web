@@ -81,3 +81,19 @@ export function tvKey(e: KeyLike): TvKey | null {
   if (!unnamed && code < 256) return null
   return BY_CODE[code] ?? null
 }
+
+/** Цифровая кнопка пульта (для прямого набора номера канала). */
+export type TvDigit = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9'
+
+/**
+ * Цифра 0–9: обычная клавиатура (`key: '5'`), верхний ряд (keyCode 48–57)
+ * или цифровой блок (96–105). Остальные клавиши — null.
+ */
+export function tvDigit(e: KeyLike): TvDigit | null {
+  const name = (e.key ?? '').trim()
+  if (name.length === 1 && name >= '0' && name <= '9') return name as TvDigit
+  const code = e.keyCode ?? -1
+  if (code >= 48 && code <= 57) return String(code - 48) as TvDigit
+  if (code >= 96 && code <= 105) return String(code - 96) as TvDigit
+  return null
+}

@@ -5,7 +5,8 @@ import { usePlayer } from '../store/player'
 import { useChannels } from '../store/channels'
 import { VideoPlayer, type PlayerApi } from '../components/player/VideoPlayer'
 import { useT, fmtTime } from '../i18n'
-import { tvKey } from './keys'
+import { tvDigit, tvKey } from './keys'
+import { appendChannelDigit, findChannelByNumber } from './digits'
 import { createHoldRepeater } from './holdRepeat'
 import { cycleIndex, dispatchArrow } from './nav'
 import { pickChannel } from './playback'
@@ -95,6 +96,7 @@ export function TvPlayer() {
       focusResetKey={openCount.current++}
       stepChannel={stepChannel}
       selectChannel={selectChannel}
+      channels={channels}
       closePanel={closePanel}
       showInfo={showInfo}
     />
@@ -116,6 +118,8 @@ interface StageProps {
   stepChannel(delta: number): void
   /** выбрать канал из левого списка */
   selectChannel(channel: Channel): void
+  /** каналы для прямого набора номера */
+  channels: Channel[]
   closePanel(): void
   /** показать плашку канала заново (после перехода стрелками из панели) */
   showInfo(): void
@@ -124,12 +128,50 @@ interface StageProps {
 /** Развёртка экрана: один обработчик клавиш раздаёт их по открытым панелям. */
 function TvStage({
   channel, now, programmes, restOfDay, archiveDepth,
-  panel, setPanel, infoUntil, infoClosing, focusResetKey, stepChannel, selectChannel, closePanel, showInfo,
+  panel, setPanel, infoUntil, infoClosing, focusResetKey, stepChannel, selectChannel, channels, closePanel, showInfo,
 }: StageProps) {
   const t = useT()
   const setTimeshift = usePlayer((s) => s.setTimeshift)
   const apiRef = useRef<PlayerApi | null>(null)
   const fullscreenRef = useRef(false)
+  const [numberInput, setNumberInput] = useState('')
+  const digitsRef = useRef('')
+  const digitTimerRef = useRef<number | undefined>(undefined)
+  const channelsListRef = useRef(channels)
+  channelsListRef.current = channels
+  const selectChannelRef = useRef(selectChannel)
+  selectChannelRef.current = selectChannel
+  const showInfoRef = useRef(showInfo)
+  showInfoRef.current = showInfo
+
+  const cancelDigits = useCallback(() => {
+    if (digitTimerRef.current !== undefined) {
+      window.clearTimeout(digitTimerRef.current)
+      digitTimerRef.current = undefined
+    }
+    digitsRef.current = ''
+    setNumberInput('')
+  }, [])
+
+  const commitDigits = useCallback(() => {
+    if (digitTimerRef.current !== undefined) {
+      window.clearTimeout(digitTimerRef.current)
+      digitTimerRef.current = undefined
+    }
+    const raw = digitsRef.current
+    digitsRef.current = ''
+    setNumberInput('')
+    if (!raw) return
+    const target = findChannelByNumber(channelsListRef.current, raw)
+    if (target) {
+      selectChannelRef.current(target)
+      showInfoRef.current()
+    }
+  }, [])
+
+  useEffect(() => () => {
+    if (digitTimerRef.current !== undefined) window.clearTimeout(digitTimerRef.current)
+  }, [])
 
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen()
@@ -181,8 +223,29 @@ function TvStage({
       holdRef.current?.onKeyUp(key === 'down' ? 1 : -1, release)
     }
     const onKey = (e: KeyboardEvent) => {
+      // Цифры пульта: 1–3 цифры, затем переход к каналу с этим номером
+      const digit = tvDigit(e)
+      if (digit) {
+        e.preventDefault()
+        if (e.repeat) return
+        const { next, complete } = appendChannelDigit(digitsRef.current, digit)
+        digitsRef.current = next
+        setNumberInput(next)
+        if (digitTimerRef.current !== undefined) window.clearTimeout(digitTimerRef.current)
+        if (complete) commitDigits()
+        else digitTimerRef.current = window.setTimeout(commitDigits, 1200)
+        return
+      }
+
       const key = tvKey(e)
       if (!key) return
+
+      // «назад» во время набора номера отменяет ввод, а не открывает список
+      if (key === 'back' && digitsRef.current) {
+        e.preventDefault()
+        cancelDigits()
+        return
+      }
 
       // ↑↓ работают и на видео, и в открытых панелях (через dispatchArrow),
       // с автоповтором удержания и остановкой при отпускании
@@ -228,7 +291,7 @@ function TvStage({
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onKeyUp)
     }
-  }, [panel, closePanel, setPanel, showInfo])
+  }, [panel, closePanel, setPanel, showInfo, commitDigits, cancelDigits])
 
   // подсказка внизу: какие кнопки работают в текущей зоне
   const hint = panel === 'none' ? t('hintVideo')
@@ -290,6 +353,12 @@ function TvStage({
           />
         )}
 
+        {numberInput && (
+          <div className="pointer-events-none absolute left-1/2 top-[12%] z-40 -translate-x-1/2 rounded-[0.55em] bg-black/80 px-[0.8em] py-[0.35em] font-mono text-[2.2em] leading-none tabular-nums text-white shadow-lg backdrop-blur-sm">
+            {numberInput}
+          </div>
+        )}
+
         <TvBottomHud
           visible={infoUntil > 0 || panel !== 'none'}
           ending={infoClosing && panel === 'none'}
@@ -308,7 +377,7 @@ function TvStage({
         />
       </>
     )
-  }, [channel, now, panel, programmes, restOfDay, infoUntil, infoClosing, focusResetKey, hint,
+  }, [channel, now, panel, programmes, restOfDay, infoUntil, infoClosing, focusResetKey, hint, numberInput,
       selectChannel, closePanel, openChannels, openProgramme, openMenu, toggleFullscreen, setPanel, setTimeshift])
 
   return (

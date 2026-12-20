@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { tvKey } from './keys'
+import { tvDigit, tvKey } from './keys'
 
 describe('tvKey — кнопки пульта', () => {
   it('стрелки и OK', () => {
@@ -42,5 +42,23 @@ describe('tvKey — кнопки пульта', () => {
     expect(tvKey({ key: 'a', keyCode: 65 })).toBeNull()
     expect(tvKey({ key: 'Shift', keyCode: 16 })).toBeNull()
     expect(tvKey({ key: 'Unidentified', keyCode: 9999 })).toBeNull()
+  })
+})
+
+describe('tvDigit — цифровые кнопки пульта', () => {
+  it('цифры по key и по keyCode (верхний ряд и numpad)', () => {
+    expect(tvDigit({ key: '0', keyCode: 48 })).toBe('0')
+    expect(tvDigit({ key: '5', keyCode: 53 })).toBe('5')
+    expect(tvDigit({ key: '9', keyCode: 57 })).toBe('9')
+    expect(tvDigit({ key: 'Unidentified', keyCode: 49 })).toBe('1')
+    expect(tvDigit({ key: '', keyCode: 50 })).toBe('2')
+    expect(tvDigit({ key: 'Unidentified', keyCode: 96 })).toBe('0')
+    expect(tvDigit({ key: 'Unidentified', keyCode: 105 })).toBe('9')
+  })
+
+  it('буквы и служебные клавиши цифрами не считаются', () => {
+    expect(tvDigit({ key: 'a', keyCode: 65 })).toBeNull()
+    expect(tvDigit({ key: 'Enter', keyCode: 13 })).toBeNull()
+    expect(tvDigit({ key: '10', keyCode: 0 })).toBeNull()
   })
 })
