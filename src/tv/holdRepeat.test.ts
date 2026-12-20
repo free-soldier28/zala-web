@@ -11,34 +11,37 @@ describe('createHoldRepeater — удержание ↑↓ с остановко
     return { steps, r }
   }
 
-  it('первое нажатие переключает сразу, автоповтор — после паузы', () => {
+  it('одиночное нажатие переключает один канал и не запускает бесконечный цикл', () => {
     const { steps, r } = setup()
     r.onKeyDown(1, false)
     expect(steps).toEqual([1])
-    vi.advanceTimersByTime(349)
+    vi.advanceTimersByTime(5000)
     expect(steps).toEqual([1])
-    vi.advanceTimersByTime(1)
-    expect(steps).toEqual([1, 1])
-    vi.advanceTimersByTime(220)
-    expect(steps).toEqual([1, 1, 1])
+    expect(r.isHolding()).toBe(true) // до keyup/таймаута, но шагов больше нет
   })
 
-  it('удержание: repeat-события поддерживают автоповтор, но не шагают сами', () => {
+  it('удержание: первый repeat запускает автоповтор, repeat-события — только heartbeats', () => {
     const { steps, r } = setup()
     r.onKeyDown(-1, false)
     expect(steps).toEqual([-1])
-    for (let i = 0; i < 7; i++) {
-      vi.advanceTimersByTime(50)
+    vi.advanceTimersByTime(500) // системная задержка повтора пульта
+    r.onKeyDown(-1, true)
+    expect(steps).toEqual([-1, -1])
+    for (let i = 0; i < 2; i++) {
+      vi.advanceTimersByTime(100)
       r.onKeyDown(-1, true)
     }
-    // 350 мс прошло к моменту 7-го heartbeat — таймер сделал один шаг
-    expect(steps).toEqual([-1, -1])
+    vi.advanceTimersByTime(20) // 220 мс с первого repeat — шаг таймера
+    // один шаг таймера, а не по шагу на каждый repeat
+    expect(steps).toEqual([-1, -1, -1])
   })
 
   it('настоящий keyup останавливает переключение сразу', () => {
     const { steps, r } = setup()
     r.onKeyDown(1, false)
-    for (let i = 0; i < 8; i++) {
+    vi.advanceTimersByTime(500)
+    r.onKeyDown(1, true)
+    for (let i = 0; i < 4; i++) {
       vi.advanceTimersByTime(50)
       r.onKeyDown(1, true)
     }
@@ -55,21 +58,23 @@ describe('createHoldRepeater — удержание ↑↓ с остановко
     r.onKeyDown(1, false)
     r.onKeyUp(1) // синхронный keyup старого враппера
     expect(r.isHolding()).toBe(true)
-    vi.advanceTimersByTime(300)
+    vi.advanceTimersByTime(500)
     r.onKeyDown(1, true)
     r.onKeyUp(1)
-    vi.advanceTimersByTime(50)
     expect(steps).toEqual([1, 1])
+    vi.advanceTimersByTime(220)
+    // heartbeat был только на repeat 500 мс; к 720 мс он устарел — стоп
+    expect(steps).toEqual([1, 1])
+    expect(r.isHolding()).toBe(false)
   })
 
   it('старый APK: без repeat-событий автоповтор останавливается по таймауту', () => {
     const { steps, r } = setup()
     r.onKeyDown(1, false)
-    vi.advanceTimersByTime(300)
+    vi.advanceTimersByTime(500)
     r.onKeyDown(1, true) // последнее сердцебиение перед отпусканием
-    vi.advanceTimersByTime(50) // 350 мс: шаг
     expect(steps).toEqual([1, 1])
-    vi.advanceTimersByTime(220) // 570 мс: heartbeat устарел > 150 мс — стоп без шага
+    vi.advanceTimersByTime(220) // heartbeat устарел > 150 мс — стоп без шага
     expect(steps).toEqual([1, 1])
     expect(r.isHolding()).toBe(false)
   })

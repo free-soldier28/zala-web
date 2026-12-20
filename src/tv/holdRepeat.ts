@@ -2,10 +2,11 @@
  * Автоповтор ↑↓ для переключения каналов с немедленной остановкой при
  * отпускании кнопки.
  *
- * Нативный автоповтор Android WebView присылает поток keydown с repeat=true;
- * если JS не успевает (переключение канала с загрузкой потока), очередь
- * повторов продолжает щёлкать уже после отпускания. Поэтому шаги делает наш
- * таймер, а repeat-события — только «сердцебиение» («кнопка ещё зажата»).
+ * Первое нажатие всегда переключает ровно один канал. Дальше шаги делает
+ * наш таймер, а repeat-события пульта — только «сердцебиение» («кнопка ещё
+ * зажата»). Поэтому очередь нативных повторов не долистывает каналы после
+ * отпускания, а одиночное нажатие не запускает бесконечное переключение.
+ *
  * Настоящий keyup (новый APK/браузер) останавливает сразу. Старый APK не
  * присылает keyup при отпускании — для него таймер замечает пропажу
  * сердцебиения и останавливается сам.
@@ -14,9 +15,7 @@
 export type HoldDir = -1 | 1
 
 export interface HoldRepeatOptions {
-  /** пауза после первого шага до начала автоповтора */
-  initialDelayMs?: number
-  /** интервал между следующими шагами */
+  /** интервал между шагами при удержании */
   intervalMs?: number
   /** сколько ждать сердцебиение repeat-событий, прежде чем считать кнопку отпущенной */
   heartbeatTimeoutMs?: number
@@ -25,7 +24,7 @@ export interface HoldRepeatOptions {
 }
 
 export interface HoldRepeater {
-  /** keydown ↑↓: repeat=true — только обновляет «сердцебиение» */
+  /** keydown ↑↓: repeat=true — только подтверждение удержания/сердцебиение */
   onKeyDown(dir: HoldDir, repeat: boolean): void
   /** keyup ↑↓; release=true — настоящий отпуск (новый APK/браузер) */
   onKeyUp(dir: HoldDir, release?: boolean): void
@@ -37,7 +36,6 @@ export function createHoldRepeater(
   onStep: (dir: HoldDir) => void,
   options: HoldRepeatOptions = {},
 ): HoldRepeater {
-  const initialDelayMs = options.initialDelayMs ?? 350
   const intervalMs = options.intervalMs ?? 220
   const heartbeatTimeoutMs = options.heartbeatTimeoutMs ?? 150
   const syntheticKeyUpMs = options.syntheticKeyUpMs ?? 60
@@ -65,9 +63,7 @@ export function createHoldRepeater(
   const tick = () => {
     timer = null
     if (dir === null) return
-    // heartbeat проверяем только после первого repeat-события: до его начала
-    // (задержка повтора у пульта) кнопка считается зажатой
-    if (sawRepeat && Date.now() - lastHeartbeat > heartbeatTimeoutMs) {
+    if (Date.now() - lastHeartbeat > heartbeatTimeoutMs) {
       clear()
       return
     }
@@ -80,7 +76,6 @@ export function createHoldRepeater(
     dir = d
     lastHeartbeat = Date.now()
     onStep(d)
-    schedule(initialDelayMs)
   }
 
   return {
@@ -90,14 +85,18 @@ export function createHoldRepeater(
         start(d)
         return
       }
-      // Повтор того же направления — только подтверждение удержания;
-      // шаг сделает таймер, а не очередь нативных событий.
+      // Первый repeat после системной задержки удержания: переключаем и
+      // запускаем собственный таймер. Одиночный тап сюда не попадает.
       if (dir !== d) {
         start(d)
         return
       }
-      sawRepeat = true
       lastHeartbeat = Date.now()
+      if (!sawRepeat) {
+        sawRepeat = true
+        onStep(d)
+        schedule(intervalMs)
+      }
     },
 
     onKeyUp(d, release = false) {
