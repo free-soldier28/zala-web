@@ -157,7 +157,7 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
 
   return (
     <div
-      className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/90 via-black/70 to-transparent px-[5%] pb-[2.2%] pt-[3%]"
+      className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/90 via-black/70 to-transparent px-[5%] pb-[2.4em] pt-[3%]"
     >
       {/* шкала передачи в точке воспроизведения */}
       {api.archiveAvailable && api.prog && (

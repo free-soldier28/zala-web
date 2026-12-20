@@ -15,6 +15,7 @@ import { ControlBar } from './ControlBar'
 import { ChannelListPanel } from './ChannelListPanel'
 import { TvMenu } from './TvMenu'
 import { ProgrammePanel } from './ProgrammePanel'
+import { TvBottomHud } from './TvBottomHud'
 
 const INFO_MS = 5000
 
@@ -208,25 +209,6 @@ function TvStage({
       <>
         {infoUntil > 0 && <InfoCard channel={channel} now={now} ending={infoClosing} />}
 
-        {/* при переключении канала и перемотке снизу — таймлайн передачи
-            с точкой в позиции воспроизведения; прячем, когда открыта панель
-            управления (там своя шкала) */}
-        {infoUntil > 0 && prog && panel === 'none' && (
-          <div
-            className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-[4%] pb-[0.5em] pt-[1.8em] transition-opacity duration-500 ${
-              infoClosing ? 'opacity-0' : 'opacity-100'
-            }`}
-          >
-            <div className="flex items-center gap-[0.8em] font-mono text-[0.95em] leading-none tabular-nums text-white/85">
-              <span>{fmtTime(prog.start)}</span>
-              <span className="min-w-0 flex-1">
-                <TimelineBar seg={timelineFor(prog, api.progPos, api.lagSec, api.archiveDepth)} />
-              </span>
-              <span>{fmtTime(prog.stop)}</span>
-            </div>
-          </div>
-        )}
-
         {panel === 'controls' && (
           <ControlBar
             apiRef={controlBarRef}
@@ -266,39 +248,43 @@ function TvStage({
             onToggleFullscreen={toggleFullscreen}
           />
         )}
+
+        <TvBottomHud
+          visible={infoUntil > 0 || panel !== 'none'}
+          ending={infoClosing && panel === 'none'}
+          hint={hint}
+          timeline={
+            infoUntil > 0 && prog && panel === 'none' ? (
+              <div className="flex items-center gap-[0.8em] font-mono text-[0.95em] leading-none tabular-nums text-white/85">
+                <span>{fmtTime(prog.start)}</span>
+                <span className="min-w-0 flex-1">
+                  <TimelineBar seg={timelineFor(prog, api.progPos, api.lagSec, api.archiveDepth)} />
+                </span>
+                <span>{fmtTime(prog.stop)}</span>
+              </div>
+            ) : undefined
+          }
+        />
       </>
     )
-  }, [channel, now, panel, programmes, restOfDay, infoUntil, infoClosing, focusResetKey,
+  }, [channel, now, panel, programmes, restOfDay, infoUntil, infoClosing, focusResetKey, hint,
       selectChannel, closePanel, openChannels, openProgramme, openMenu, toggleFullscreen, setPanel, setTimeshift])
 
   return (
-    <div className="flex h-full w-full flex-col bg-black">
-      {/* видео занимает всё, что осталось над нижней полосой подсказки */}
-      <div className="relative min-h-0 flex-1">
-        <VideoPlayer
-          src={channel.streamUrl}
-          title={channel.name}
-          subtitle={now ? `${fmtTime(now.start)}–${fmtTime(now.stop)} · ${now.title}` : undefined}
-          forceLive={channel.source === 'real'}
-          archiveSeconds={archiveDepth}
-          programmes={programmes}
-          tv
-        >
-          {renderPanels}
-        </VideoPlayer>
-      </div>
-      {/* подсказка пульта вынесена за пределы картинки — не налезает на видео.
-          На чистом видео она гаснет одновременно с верхней плашкой канала,
-          а пока открыта любая панель — остаётся видимой */}
-      {(infoUntil > 0 || panel !== 'none') && (
-        <p
-          className={`pointer-events-none shrink-0 select-none bg-black px-[4%] py-[0.35em] text-center text-[0.9em] text-white/55 transition-opacity duration-500 ${
-            infoClosing && panel === 'none' ? 'opacity-0' : 'opacity-100'
-          }`}
-        >
-          {hint}
-        </p>
-      )}
+    <div className="relative h-full w-full overflow-hidden bg-black">
+      {/* видео занимает весь экран; все плашки и панели — оверлеи поверх
+          картинки и не меняют её размер */}
+      <VideoPlayer
+        src={channel.streamUrl}
+        title={channel.name}
+        subtitle={now ? `${fmtTime(now.start)}–${fmtTime(now.stop)} · ${now.title}` : undefined}
+        forceLive={channel.source === 'real'}
+        archiveSeconds={archiveDepth}
+        programmes={programmes}
+        tv
+      >
+        {renderPanels}
+      </VideoPlayer>
     </div>
   )
 }
