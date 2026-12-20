@@ -176,15 +176,16 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
         </div>
       )}
 
-      {/* кнопки: всегда в одну строку без горизонтального скролла;
-          компактные отступы, чтобы все помещались в ширину ТВ-экрана */}
-      <div className="flex items-center justify-between gap-[0.35em] overflow-hidden px-[0.15em] py-[0.15em]">
+      {/* кнопки: без горизонтального скролла; если в длинной локали не
+          помещаются в строку — переносятся, но не обрезаются */}
+      <div className="flex flex-wrap items-center justify-between gap-x-[0.35em] gap-y-[0.25em] px-[0.1em] py-[0.15em]">
         {actions.map((action, i) => (
           <button
             key={action.id}
+            data-action={action.id}
             disabled={action.disabled}
             onClick={action.run}
-            className={`shrink-0 whitespace-nowrap rounded-[0.4em] px-[0.7em] py-[0.45em] text-[1.1em] font-semibold transition ${
+            className={`shrink-0 whitespace-nowrap rounded-[0.4em] px-[0.55em] py-[0.4em] text-[1em] font-semibold transition ${
               i === btn
                 ? 'bg-white text-black ring-4 ring-white/90'
                 : action.active

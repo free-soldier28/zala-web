@@ -43,9 +43,17 @@ function render() {
 }
 
 describe('ControlBar — ряд кнопок без скролла', () => {
-  it('не использует горизонтальную прокрутку', () => {
+  it('не использует горизонтальную прокрутку и не обрезает кнопки', () => {
     const html = render()
     expect(html).not.toContain('overflow-x-auto')
-    expect(html).toContain('overflow-hidden')
+    expect(html).not.toContain('overflow-hidden')
+    expect(html).toContain('flex-wrap')
+  })
+
+  it('все кнопки, включая «Меню», присутствуют в разметке', () => {
+    const html = render()
+    for (const id of ['fromStart', 'rewind60', 'play', 'forward60', 'goLive', 'mute', 'fav', 'channels', 'programme', 'menu']) {
+      expect(html).toContain(`data-action="${id}"`)
+    }
   })
 })
