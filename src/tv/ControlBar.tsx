@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
+import { useEffect, useState, type MutableRefObject, type ReactNode } from 'react'
 import type { Channel, Programme } from '../api'
 import { useFavorites } from '../store/favorites'
 import { fmtTime, useT } from '../i18n'
@@ -134,11 +134,6 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
     if (actions[btn]?.disabled) setBtn(move(btn, 1))
   }, [btn, api.archiveOn, api.archiveAvailable]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const listRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    listRef.current?.children[Math.min(btn, actions.length - 1)]?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [btn]) // eslint-disable-line react-hooks/exhaustive-deps
-
   const handleKey = (key: string): boolean => {
     if (key === 'ArrowLeft') { setBtn((b) => move(b, -1)); return true }
     if (key === 'ArrowRight') { setBtn((b) => move(b, 1)); return true }
@@ -181,14 +176,15 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
         </div>
       )}
 
-      {/* кнопки */}
-      <div ref={listRef} className="flex items-center gap-[0.5em] overflow-x-auto pb-[0.2em]">
+      {/* кнопки: всегда в одну строку без горизонтального скролла;
+          компактные отступы, чтобы все помещались в ширину ТВ-экрана */}
+      <div className="flex items-center justify-between gap-[0.35em] overflow-hidden px-[0.15em] py-[0.15em]">
         {actions.map((action, i) => (
           <button
             key={action.id}
             disabled={action.disabled}
             onClick={action.run}
-            className={`shrink-0 whitespace-nowrap rounded-[0.45em] px-[1em] py-[0.5em] text-[1.15em] font-semibold transition ${
+            className={`shrink-0 whitespace-nowrap rounded-[0.4em] px-[0.7em] py-[0.45em] text-[1.1em] font-semibold transition ${
               i === btn
                 ? 'bg-white text-black ring-4 ring-white/90'
                 : action.active
