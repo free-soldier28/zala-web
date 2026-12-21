@@ -7,6 +7,7 @@ import type { PlayerApi } from '../components/player/VideoPlayer'
 const api: PlayerApi = {
   playing: true,
   muted: false,
+  volume: 0.8,
   needUnmute: false,
   status: 'ready',
   live: true,
@@ -19,6 +20,7 @@ const api: PlayerApi = {
   progLen: 0,
   togglePlay() {},
   setMute() {},
+  setVolume() {},
   unmute() {},
   stepArchive() {},
   seekTo() {},

@@ -10,13 +10,14 @@ interface Props {
   /** показывается ли сейчас полный экран (для подписи пункта) */
   fullscreen?: boolean
   onToggleFullscreen(): void
+  onOpenPairing?(): void
 }
 
 /**
  * Меню телевизионного режима: страница программы, язык, тема, полный экран,
  * проверка пульта, обычный интерфейс. Пункты листаются ↑↓, OK выбирает.
  */
-export function TvMenu({ open, apiRef, fullscreen = false, onToggleFullscreen }: Props) {
+export function TvMenu({ open, apiRef, fullscreen = false, onToggleFullscreen, onOpenPairing = () => {} }: Props) {
   const t = useT()
   const lang = useLang((s) => s.lang)
   const setLang = useLang((s) => s.setLang)
@@ -35,6 +36,7 @@ export function TvMenu({ open, apiRef, fullscreen = false, onToggleFullscreen }:
     },
     { id: 'theme', label: `${t('theme')}: ${dark ? t('themeDark') : t('themeLight')}`, run: toggleTheme },
     { id: 'fullscreen', label: fullscreen ? `${t('fullscreen')} ✓` : t('fullscreen'), run: onToggleFullscreen },
+    { id: 'pairing', label: t('pairWithHa'), run: onOpenPairing },
     { id: 'probe', label: t('remoteTest'), run: () => { window.location.hash = '#/tv-probe' } },
     { id: 'desktop', label: t('desktopUi'), run: () => { setTvMode('desktop'); window.location.hash = '#/player' } },
   ] as const

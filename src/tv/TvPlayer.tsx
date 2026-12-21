@@ -4,7 +4,9 @@ import { useCurrentChannel } from '../hooks/useCurrentChannel'
 import { usePlayer } from '../store/player'
 import { useChannels } from '../store/channels'
 import { VideoPlayer, type PlayerApi } from '../components/player/VideoPlayer'
-import { useT, fmtTime } from '../i18n'
+import { useT, fmtTime, useLang } from '../i18n'
+import { useFavorites } from '../store/favorites'
+import { useRemoteControl } from '../remote/useRemoteControl'
 import { tvDigit, tvKey } from './keys'
 import { appendChannelDigit, findChannelByNumber } from './digits'
 import { createHoldRepeater } from './holdRepeat'
@@ -18,6 +20,7 @@ import { ChannelListPanel } from './ChannelListPanel'
 import { TvMenu } from './TvMenu'
 import { ProgrammePanel } from './ProgrammePanel'
 import { TvBottomHud } from './TvBottomHud'
+import { PairingPanel } from './PairingPanel'
 
 const INFO_MS = 5000
 
@@ -134,7 +137,23 @@ function TvStage({
   const setTimeshift = usePlayer((s) => s.setTimeshift)
   const apiRef = useRef<PlayerApi | null>(null)
   const fullscreenRef = useRef(false)
+
+  // Управление с Алисы/API: подключение только если в localStorage есть
+  // адрес сервера и токен устройства (задаются ссылкой ?control=&token=).
+  useRemoteControl({
+    channels,
+    current: channel,
+    selectChannel,
+    stepChannel,
+    getApi: () => apiRef.current,
+    getLanguage: () => useLang.getState().lang,
+    setLanguage: (lang) => useLang.getState().setLang(lang),
+    isFavorite: (id) => useFavorites.getState().has(id),
+    addFavorite: (id) => useFavorites.getState().add(id),
+    removeFavorite: (id) => useFavorites.getState().remove(id),
+  })
   const [numberInput, setNumberInput] = useState('')
+  const [pairingOpen, setPairingOpen] = useState(false)
   const digitsRef = useRef('')
   const digitTimerRef = useRef<number | undefined>(undefined)
   const channelsListRef = useRef(channels)
@@ -215,6 +234,7 @@ function TvStage({
 
   useEffect(() => {
     const onKeyUp = (e: KeyboardEvent) => {
+      if (pairingOpen) return
       const key = tvKey(e)
       if (key !== 'up' && key !== 'down') return
       // Новый APK помечает настоящий keyup флагом zalaRelease; старый шлёт
@@ -223,6 +243,14 @@ function TvStage({
       holdRef.current?.onKeyUp(key === 'down' ? 1 : -1, release)
     }
     const onKey = (e: KeyboardEvent) => {
+      // окно сопряжения перехватывает все кнопки; закрывается по OK/назад
+      if (pairingOpen) {
+        e.preventDefault()
+        const k = tvKey(e)
+        if (!e.repeat && (k === 'back' || k === 'ok' || k === 'playpause')) setPairingOpen(false)
+        return
+      }
+
       // Цифры пульта: 1–3 цифры, затем переход к каналу с этим номером
       const digit = tvDigit(e)
       if (digit) {
@@ -291,7 +319,7 @@ function TvStage({
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onKeyUp)
     }
-  }, [panel, closePanel, setPanel, showInfo, commitDigits, cancelDigits])
+  }, [panel, pairingOpen, closePanel, setPanel, showInfo, commitDigits, cancelDigits])
 
   // подсказка внизу: какие кнопки работают в текущей зоне
   const hint = panel === 'none' ? t('hintVideo')
@@ -350,8 +378,11 @@ function TvStage({
             apiRef={menuRef}
             fullscreen={fullscreenRef.current}
             onToggleFullscreen={toggleFullscreen}
+            onOpenPairing={() => { setPanel('none'); setPairingOpen(true) }}
           />
         )}
+
+        <PairingPanel open={pairingOpen} onClose={() => setPairingOpen(false)} />
 
         {numberInput && (
           <div className="pointer-events-none absolute left-1/2 top-[12%] z-40 -translate-x-1/2 rounded-[0.55em] bg-black/80 px-[0.8em] py-[0.35em] font-mono text-[2.2em] leading-none tabular-nums text-white shadow-lg backdrop-blur-sm">
@@ -378,7 +409,7 @@ function TvStage({
       </>
     )
   }, [channel, now, panel, programmes, restOfDay, infoUntil, infoClosing, focusResetKey, hint, numberInput,
-      selectChannel, closePanel, openChannels, openProgramme, openMenu, toggleFullscreen, setPanel, setTimeshift])
+      pairingOpen, selectChannel, closePanel, openChannels, openProgramme, openMenu, toggleFullscreen, setPanel, setTimeshift])
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-black">

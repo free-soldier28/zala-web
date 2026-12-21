@@ -9,6 +9,8 @@ import { VIDEO_POSTER } from './poster'
 export interface PlayerApi {
   playing: boolean
   muted: boolean
+  /** громкость 0…1 */
+  volume: number
   /** браузер заблокировал звук — нужно предложить включить */
   needUnmute: boolean
   status: 'loading' | 'ready' | 'error'
@@ -25,6 +27,8 @@ export interface PlayerApi {
   progLen: number
   togglePlay(): void
   setMute(muted: boolean): void
+  /** установить громкость 0…1 (0 выключает звук, >0 включает) */
+  setVolume(volume: number): void
   /** включить звук, если браузер не дал стартовать со звуком */
   unmute(): void
   /** шаг по архиву, с (положительный — к эфиру) */
@@ -193,7 +197,14 @@ export function VideoPlayer({
       window.removeEventListener('keydown', onGesture)
     }
   }, [needUnmute, applyMute])
-  const [volume, setVolume] = useState(0.8)
+  const [volume, setVolumeState] = useState(0.8)
+  /** Единая точка смены громкости: 0 выключает звук, >0 включает. */
+  const applyVolume = useCallback((value: number, persist = true) => {
+    const clamped = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0
+    setVolumeState(clamped)
+    if (clamped > 0 && mutedRef.current) applyMute(false, persist)
+    else if (clamped === 0 && !mutedRef.current) applyMute(true, persist)
+  }, [applyMute])
   const [duration, setDuration] = useState(0)
   const [time, setTime] = useState(0)
   const [controlsVisible, setControlsVisible] = useState(true)
@@ -467,6 +478,7 @@ export function VideoPlayer({
   const api: PlayerApi = {
     playing,
     muted,
+    volume,
     needUnmute,
     status,
     live,
@@ -479,6 +491,7 @@ export function VideoPlayer({
     progLen,
     togglePlay,
     setMute: applyMute,
+    setVolume: applyVolume,
     unmute: () => {
       void videoRef.current?.play()
       applyMute(false)
@@ -687,7 +700,7 @@ export function VideoPlayer({
               </button>
               <input
                 type="range" min={0} max={1} step={0.05} value={muted ? 0 : volume}
-                onChange={(e) => { const v = Number(e.target.value); setVolume(v); applyMute(v === 0, false) }}
+                onChange={(e) => applyVolume(Number(e.target.value), false)}
                 className="w-24 accent-white"
                 aria-label={t('volume')}
               />
