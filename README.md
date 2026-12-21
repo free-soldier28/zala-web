@@ -64,6 +64,7 @@ Vitest покрывает логику без UI: разбор полей EPG (�
 - Workflow `.github/workflows/android.yml`: пересобирает APK только при изменениях в `android/` или вручную (`workflow_dispatch`); веб-часть при этом обновляется через Pages и пересборка APK не нужна.
 - Релиз: [`tv-apk`](https://github.com/free-soldier28/zala-web/releases/tag/tv-apk), файл `zala-web-tv.apk`. Установка: `C:\adb\adb.exe install -r zala-web-tv.apk`.
 - Цифровые кнопки пульта (`KEYCODE_0…9`, `KEYCODE_NUMPAD_0…9`) и `keyup` для остановки автоповтора обрабатываются обёрткой.
+- В APK встроено локальное управление для аддона **ZALA Control** (Home Assistant): UDP-поиск в сети, сопряжение по временному коду из меню «Сопряжение с HA», постоянный токен аддона и локальный HTTP-сервер команд. Подробнее — [`android/README.md`](android/README.md); серверная часть и аддон лежат в соседнем репозитории `../zala-control`.
 
 ## Стек
 
