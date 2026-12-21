@@ -12,6 +12,29 @@ export interface ZalaNativeBridge {
   reportState(json: string): void
   reportCatalog(json: string): void
   getDeviceName?: () => string
+  getVersionInfo?: () => string
+  checkUpdate?: () => void
+  installUpdate?: (url: string) => void
+}
+
+export interface NativeUpdaterBridge extends ZalaNativeBridge {
+  getVersionInfo(): string
+  checkUpdate(): void
+  installUpdate(url: string): void
+}
+
+/** Мост обновления APK (есть только в новой версии Android TV обёртки). */
+export function getNativeUpdater(): NativeUpdaterBridge | null {
+  const bridge = getNativeBridge()
+  if (!bridge) return null
+  if (
+    typeof bridge.getVersionInfo !== 'function' ||
+    typeof bridge.checkUpdate !== 'function' ||
+    typeof bridge.installUpdate !== 'function'
+  ) {
+    return null
+  }
+  return bridge as NativeUpdaterBridge
 }
 
 export function getNativeBridge(): ZalaNativeBridge | null {

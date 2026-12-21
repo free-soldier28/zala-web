@@ -48,16 +48,31 @@ jobs:
           VERSION_NAME: 1.0.${{ github.run_number }}
         run: bash android/build.sh
 
+      - name: Write version info
+        run: |
+          cat > android/build/version.json <<EOF
+          {
+            "versionCode": ${{ github.run_number }},
+            "versionName": "1.0.${{ github.run_number }}",
+            "commit": "${{ github.sha }}",
+            "builtAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "apkUrl": "https://github.com/free-soldier28/zala-web/releases/download/tv-apk/zala-web-tv.apk"
+          }
+          EOF
+          cat android/build/version.json
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: zala-web-tv-apk
-          path: android/build/zala-web-tv.apk
+          path: |
+            android/build/zala-web-tv.apk
+            android/build/version.json
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view tv-apk >/dev/null 2>&1 || gh release create tv-apk --title "ZALA Web TV (APK)" --notes "Обёртка Android TV для zala-web" --prerelease
-          gh release upload tv-apk android/build/zala-web-tv.apk --clobber
-          gh release edit tv-apk --notes "APK-обёртка Android TV для zala-web. Обновлено: $(date -u +%Y-%m-%dT%H:%MZ), коммит ${{ github.sha }}."
+          gh release upload tv-apk android/build/zala-web-tv.apk android/build/version.json --clobber
+          gh release edit tv-apk --notes "APK-обёртка Android TV для zala-web. Версия 1.0.${{ github.run_number }}. Обновлено: $(date -u +%Y-%m-%dT%H:%MZ), коммит ${{ github.sha }}."

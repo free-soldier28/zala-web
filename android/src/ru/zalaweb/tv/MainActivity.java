@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private LocalControlServer controlServer;
     private DiscoveryResponder discovery;
+    private UpdateManager updateManager;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -91,6 +92,7 @@ public class MainActivity extends Activity {
         controlServer.start();
         discovery = new DiscoveryResponder(controlServer);
         discovery.start();
+        updateManager = new UpdateManager(this);
         web.addJavascriptInterface(new Bridge(), "ZalaNative");
 
         setContentView(web);
@@ -103,6 +105,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (discovery != null) discovery.stop();
         if (controlServer != null) controlServer.stop();
+        if (updateManager != null) updateManager.destroy();
         super.onDestroy();
     }
 
@@ -136,6 +139,21 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String getDeviceName() {
             return controlServer != null ? controlServer.getDeviceName() : "ZALA TV";
+        }
+
+        @JavascriptInterface
+        public String getVersionInfo() {
+            return updateManager != null ? updateManager.versionInfo() : "{}";
+        }
+
+        @JavascriptInterface
+        public void checkUpdate() {
+            if (updateManager != null) updateManager.check();
+        }
+
+        @JavascriptInterface
+        public void installUpdate(String url) {
+            if (updateManager != null) updateManager.installUpdate(url);
         }
     }
 

@@ -21,6 +21,7 @@ import { TvMenu } from './TvMenu'
 import { ProgrammePanel } from './ProgrammePanel'
 import { TvBottomHud } from './TvBottomHud'
 import { PairingPanel } from './PairingPanel'
+import { UpdatePanel } from './UpdatePanel'
 
 const INFO_MS = 5000
 
@@ -154,6 +155,8 @@ function TvStage({
   })
   const [numberInput, setNumberInput] = useState('')
   const [pairingOpen, setPairingOpen] = useState(false)
+  const [updateOpen, setUpdateOpen] = useState(false)
+  const updateActionRef = useRef<(() => void) | null>(null)
   const digitsRef = useRef('')
   const digitTimerRef = useRef<number | undefined>(undefined)
   const channelsListRef = useRef(channels)
@@ -234,7 +237,7 @@ function TvStage({
 
   useEffect(() => {
     const onKeyUp = (e: KeyboardEvent) => {
-      if (pairingOpen) return
+      if (pairingOpen || updateOpen) return
       const key = tvKey(e)
       if (key !== 'up' && key !== 'down') return
       // Новый APK помечает настоящий keyup флагом zalaRelease; старый шлёт
@@ -248,6 +251,17 @@ function TvStage({
         e.preventDefault()
         const k = tvKey(e)
         if (!e.repeat && (k === 'back' || k === 'ok' || k === 'playpause')) setPairingOpen(false)
+        return
+      }
+
+      // окно обновления: OK запускает установку (если доступно), иначе закрывает
+      if (updateOpen) {
+        e.preventDefault()
+        const k = tvKey(e)
+        if (!e.repeat && (k === 'back' || k === 'ok' || k === 'playpause')) {
+          if (k !== 'back' && updateActionRef.current) updateActionRef.current()
+          else setUpdateOpen(false)
+        }
         return
       }
 
@@ -319,7 +333,7 @@ function TvStage({
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onKeyUp)
     }
-  }, [panel, pairingOpen, closePanel, setPanel, showInfo, commitDigits, cancelDigits])
+  }, [panel, pairingOpen, updateOpen, closePanel, setPanel, showInfo, commitDigits, cancelDigits])
 
   // подсказка внизу: какие кнопки работают в текущей зоне
   const hint = panel === 'none' ? t('hintVideo')
@@ -379,10 +393,12 @@ function TvStage({
             fullscreen={fullscreenRef.current}
             onToggleFullscreen={toggleFullscreen}
             onOpenPairing={() => { setPanel('none'); setPairingOpen(true) }}
+            onOpenUpdate={() => { setPanel('none'); setUpdateOpen(true) }}
           />
         )}
 
         <PairingPanel open={pairingOpen} onClose={() => setPairingOpen(false)} />
+        <UpdatePanel open={updateOpen} onClose={() => setUpdateOpen(false)} actionRef={updateActionRef} />
 
         {numberInput && (
           <div className="pointer-events-none absolute left-1/2 top-[12%] z-40 -translate-x-1/2 rounded-[0.55em] bg-black/80 px-[0.8em] py-[0.35em] font-mono text-[2.2em] leading-none tabular-nums text-white shadow-lg backdrop-blur-sm">
@@ -409,7 +425,7 @@ function TvStage({
       </>
     )
   }, [channel, now, panel, programmes, restOfDay, infoUntil, infoClosing, focusResetKey, hint, numberInput,
-      pairingOpen, selectChannel, closePanel, openChannels, openProgramme, openMenu, toggleFullscreen, setPanel, setTimeshift])
+      pairingOpen, updateOpen, selectChannel, closePanel, openChannels, openProgramme, openMenu, toggleFullscreen, setPanel, setTimeshift])
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-black">
