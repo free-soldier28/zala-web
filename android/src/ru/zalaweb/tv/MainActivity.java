@@ -11,6 +11,7 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -34,6 +35,8 @@ public class MainActivity extends Activity {
     private static final String TAG = "ZalaTV";
     private static final String DEFAULT_URL = "https://free-soldier28.github.io/zala-web/";
     private WebView web;
+    private LocalControlServer controlServer;
+    private DiscoveryResponder discovery;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -83,10 +86,78 @@ public class MainActivity extends Activity {
             }
         });
 
+        // локальное управление для аддона HA: HTTP-сервер + UDP-обнаружение
+        controlServer = new LocalControlServer(this);
+        controlServer.start();
+        discovery = new DiscoveryResponder(controlServer);
+        discovery.start();
+        web.addJavascriptInterface(new Bridge(), "ZalaNative");
+
         setContentView(web);
         if (savedInstanceState == null) {
             web.loadUrl(startUrl());
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (discovery != null) discovery.stop();
+        if (controlServer != null) controlServer.stop();
+        super.onDestroy();
+    }
+
+    /** JS-мост для веб-плеера (src/remote): временный код сопряжения и отчёты о состоянии. */
+    private class Bridge {
+        @JavascriptInterface
+        public void setPairingCode(String code) {
+            if (controlServer != null) controlServer.setPairingCode(code);
+        }
+
+        @JavascriptInterface
+        public void clearPairingCode() {
+            if (controlServer != null) controlServer.clearPairingCode();
+        }
+
+        @JavascriptInterface
+        public boolean isPaired() {
+            return controlServer != null && controlServer.isPaired();
+        }
+
+        @JavascriptInterface
+        public void reportState(String json) {
+            if (controlServer != null) controlServer.setStateJson(json);
+        }
+
+        @JavascriptInterface
+        public void reportCatalog(String json) {
+            if (controlServer != null) controlServer.setCatalogJson(json);
+        }
+
+        @JavascriptInterface
+        public String getDeviceName() {
+            return controlServer != null ? controlServer.getDeviceName() : "ZALA TV";
+        }
+    }
+
+    /** Выполнить JS в веб-плеере (из потока локального HTTP-сервера). */
+    void runJs(final String js) {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (web != null) web.evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    void dispatchCommandToPage(String json) {
+        runJs("window.__zalaRemoteCommand && window.__zalaRemoteCommand(" + json + ")");
+    }
+
+    void notifyPaired() {
+        runJs("window.__zalaPaired && window.__zalaPaired()");
+    }
+
+    void notifyUnpaired() {
+        runJs("window.__zalaUnpaired && window.__zalaUnpaired()");
     }
 
     private String startUrl() {
