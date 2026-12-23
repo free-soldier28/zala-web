@@ -24,11 +24,11 @@ export function TvBottomHud({ visible, ending, timeline, hint }: Props) {
       }`}
     >
       {timeline && (
-        <div className="bg-gradient-to-t from-black/85 via-black/45 to-transparent px-[4%] pb-[0.5em] pt-[1.8em]">
+        <div className="bg-gradient-to-t from-surface/90 via-surface/50 to-transparent px-[4%] pb-[0.5em] pt-[1.8em]">
           {timeline}
         </div>
       )}
-      <p className="select-none bg-black px-[4%] py-[0.35em] text-center text-[0.9em] text-white/55">{hint}</p>
+      <p className="select-none bg-surface px-[4%] py-[0.35em] text-center text-[0.9em] text-ink-3">{hint}</p>
     </div>
   )
 }

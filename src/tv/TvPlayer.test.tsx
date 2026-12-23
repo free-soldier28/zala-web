@@ -696,9 +696,9 @@ describe('TvPlayer', () => {
     // ←→ переключают выбор, «назад» отменяет
     openExit()
     keyDown({ key: 'ArrowRight' })
-    expect(screen.getByRole('button', { name: 'Закрыть' }).className).toContain('bg-white')
+    expect(screen.getByRole('button', { name: 'Закрыть' }).className).toContain('bg-ink-1')
     keyDown({ key: 'ArrowLeft' })
-    expect(screen.getByRole('button', { name: 'Отмена' }).className).toContain('bg-white')
+    expect(screen.getByRole('button', { name: 'Отмена' }).className).toContain('bg-ink-1')
     keyDown({ key: 'ArrowRight' })
     keyDown({ key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: 'Закрыть приложение?' })).toBeNull()

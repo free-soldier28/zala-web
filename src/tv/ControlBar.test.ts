@@ -72,7 +72,7 @@ function press(apiRef: { current: { handleKey(key: string): boolean } | null }, 
 }
 
 function activeAction(container: HTMLElement): string | null {
-  const active = [...container.querySelectorAll('button[data-action]')].find((b) => b.className.includes('bg-white text-black'))
+  const active = [...container.querySelectorAll('button[data-action]')].find((b) => b.className.includes('bg-ink-1 text-surface'))
   return active?.getAttribute('data-action') ?? null
 }
 
@@ -207,7 +207,7 @@ describe('ControlBar — управление пультом и действия
     expect(useFavorites.getState().ids).toContain('ch-1')
 
     const favButton = container.querySelector('[data-action="fav"]') as HTMLButtonElement
-    expect(favButton.className).toContain('bg-white/25')
+    expect(favButton.className).toContain('bg-surface-3')
     expect(favButton.querySelector('svg')!.getAttribute('class')).toContain('fill-current')
 
     fireEvent.click(favButton)
@@ -243,7 +243,7 @@ describe('ControlBar — управление пультом и действия
     expect(container.textContent).toContain('11:00')
     expect(container.textContent).toContain('Фильм')
     expect(container.textContent).toContain('−1:02:05')
-    expect(container.querySelector('.bg-white\\/50')).toBeTruthy()
+    expect(container.querySelector('.bg-ink-1\\/50')).toBeTruthy()
 
     // без архива шкала и отставание скрыты
     rerender({ api: makeApi({ archiveAvailable: false, archiveOn: false, prog, lagSec: 100 }) })

@@ -40,7 +40,7 @@ export function ProgrammePanel({ programmes, apiRef, onSelect }: Props) {
 
   return (
     <div
-      className="absolute inset-y-0 right-0 z-20 flex w-[34%] flex-col bg-black/85 backdrop-blur-sm"
+      className="absolute inset-y-0 right-0 z-20 flex w-[34%] flex-col border-l border-surface-3 bg-surface-1/95 backdrop-blur-sm"
       role="dialog"
       aria-label={t('channelSchedule')}
     >
@@ -54,21 +54,21 @@ export function ProgrammePanel({ programmes, apiRef, onSelect }: Props) {
               key={p.id}
               onClick={() => onSelect(p)}
               className={`flex w-full items-baseline gap-[0.8em] px-[1em] py-[0.45em] text-left ${
-                i === index ? 'bg-white/15 ring-2 ring-inset ring-white' : ''
+                i === index ? 'bg-surface-2 ring-2 ring-inset ring-ink-1' : ''
               }`}
             >
-              <span className={`shrink-0 font-mono text-[1em] tabular-nums ${isPast ? 'text-white/40' : 'text-white/75'}`}>
+              <span className={`shrink-0 font-mono text-[1em] tabular-nums ${isPast ? 'text-ink-3' : 'text-ink-2'}`}>
                 {fmtTime(p.start)}
               </span>
-              <span className={`min-w-0 flex-1 truncate text-[1.05em] ${isPast ? 'text-white/50' : 'text-white'}`}>
+              <span className={`min-w-0 flex-1 truncate text-[1.05em] ${isPast ? 'text-ink-3' : 'text-ink-1'}`}>
                 {isCurrent && <span className="mr-[0.4em] inline-block h-[0.5em] w-[0.5em] rounded-full bg-live align-middle" />}
                 {p.title}
               </span>
-              {p.ageRating ? <span className="shrink-0 text-[0.85em] text-white/50">{p.ageRating}+</span> : null}
+              {p.ageRating ? <span className="shrink-0 text-[0.85em] text-ink-3">{p.ageRating}+</span> : null}
             </button>
           )
         })}
-        {!programmes.length && <p className="p-[1em] text-white/60">{t('scheduleUnavailable')}</p>}
+        {!programmes.length && <p className="p-[1em] text-ink-2">{t('scheduleUnavailable')}</p>}
       </div>
     </div>
   )

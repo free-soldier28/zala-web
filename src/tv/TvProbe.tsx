@@ -82,7 +82,7 @@ export function TvProbe({ navigate }: { navigate: (r: Route) => void }) {
   const cell = 'whitespace-nowrap px-[1.2em] py-[0.15em] text-right'
 
   return (
-    <div className="fixed inset-0 overflow-auto bg-[#0c0f13] p-[4vh] text-white" style={text}>
+    <div className="fixed inset-0 overflow-auto bg-surface p-[4vh] text-ink-1" style={text}>
       <h1 className="mb-[0.6em] text-[1.5em] font-bold">{t('probeTitle')}</h1>
       <p className="mb-[1em] opacity-80">{t('probeExitHint')}</p>
 
@@ -90,7 +90,7 @@ export function TvProbe({ navigate }: { navigate: (r: Route) => void }) {
         {mode !== 'tv' && (
           <button
             onClick={() => { setMode('tv'); navigate('player') }}
-            className="rounded-[0.4em] bg-white px-[1em] py-[0.4em] font-semibold text-black"
+            className="rounded-[0.4em] bg-ink-1 px-[1em] py-[0.4em] font-semibold text-surface"
           >
             {t('enableTvUi')}
           </button>
@@ -98,14 +98,14 @@ export function TvProbe({ navigate }: { navigate: (r: Route) => void }) {
         {!isTvDevice() && mode !== 'desktop' && (
           <button
             onClick={() => { setMode('desktop'); navigate('player') }}
-            className="rounded-[0.4em] bg-white/15 px-[1em] py-[0.4em] font-semibold"
+            className="rounded-[0.4em] bg-surface-2 px-[1em] py-[0.4em] font-semibold text-ink-1"
           >
             {t('desktopUi')}
           </button>
         )}
         <button
           onClick={() => navigate('player')}
-          className="rounded-[0.4em] bg-white/15 px-[1em] py-[0.4em] font-semibold"
+          className="rounded-[0.4em] bg-surface-2 px-[1em] py-[0.4em] font-semibold text-ink-1"
         >
           {t('backToPlayer')}
         </button>
@@ -129,7 +129,7 @@ export function TvProbe({ navigate }: { navigate: (r: Route) => void }) {
 
         <div>
           <p className="mb-[0.5em] opacity-80">{t('probeKeys')}</p>
-          <div className="rounded-[0.4em] bg-black/40 p-[0.6em] font-mono">
+          <div className="rounded-[0.4em] bg-surface-2 p-[0.6em] font-mono">
             <div className="grid grid-cols-[9em_9em_5em_5em_1fr] gap-x-[0.6em] opacity-60">
               <span>key</span><span>code</span><span>keyCode</span><span>repeat</span><span>remote</span>
             </div>

@@ -98,14 +98,14 @@ export function TvMenu({ open, apiRef, fullscreen = false, onToggleFullscreen, o
   if (!open) return null
 
   return (
-    <div ref={rootRef} className="absolute right-[5%] top-[7%] z-30 min-w-[13em] rounded-[0.6em] bg-black/85 p-[0.5em] backdrop-blur-sm" role="menu">
+    <div ref={rootRef} className="absolute right-[5%] top-[7%] z-30 min-w-[13em] rounded-[0.6em] border border-surface-3 bg-surface-1/95 p-[0.5em] backdrop-blur-sm" role="menu">
       {items.map((item, i) => (
         <button
           key={item.id}
           role="menuitem"
           onClick={() => item.run()}
           className={`block w-full truncate rounded-[0.4em] px-[0.9em] py-[0.45em] text-left text-[1.15em] ${
-            i === index ? 'bg-white font-semibold text-black ring-2 ring-white' : 'text-white/85'
+            i === index ? 'bg-ink-1 font-semibold text-surface ring-2 ring-ink-1' : 'text-ink-1/85'
           }`}
         >
           {item.label}

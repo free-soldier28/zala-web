@@ -27,13 +27,13 @@ describe('ExitConfirm — подтверждение полного закрыт
 
   it('по умолчанию выделена «Отмена», а не подтверждение выхода', () => {
     const html = render('cancel')
-    expect(html).toMatch(/bg-white[^>]*>Отмена/)
-    expect(html).not.toMatch(/font-semibold text-white ring-2 ring-white[^>]*>Закрыть/)
+    expect(html).toMatch(/bg-ink-1[^>]*>Отмена/)
+    expect(html).not.toMatch(/bg-ink-1 font-semibold text-surface ring-2 ring-ink-1[^>]*>Закрыть/)
   })
 
   it('при выборе «Закрыть» выделяется кнопка подтверждения', () => {
     const html = render('exit')
-    expect(html).toMatch(/bg-white font-semibold text-black ring-2 ring-white[^>]*>Закрыть/)
+    expect(html).toMatch(/bg-ink-1 font-semibold text-surface ring-2 ring-ink-1[^>]*>Закрыть/)
     expect(html).not.toContain('b3261e')
   })
 

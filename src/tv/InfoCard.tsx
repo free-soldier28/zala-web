@@ -23,9 +23,9 @@ export function InfoCard({ channel, now, ending = false }: Props) {
         ending ? 'opacity-0' : 'opacity-100'
       }`}
     >
-      {/* дымчатый тёмный фон: затемнение + размытие, растворяется книзу */}
+      {/* дымчатая подложка в тоне темы: растворяется книзу */}
       <div
-        className="absolute inset-0 bg-gradient-to-b from-black/90 via-black/65 to-transparent backdrop-blur-[3px]"
+        className="absolute inset-0 bg-gradient-to-b from-surface/95 via-surface/70 to-transparent backdrop-blur-[3px]"
         style={{
           maskImage: 'linear-gradient(to bottom, #000 60%, transparent)',
           WebkitMaskImage: 'linear-gradient(to bottom, #000 60%, transparent)',
@@ -36,7 +36,7 @@ export function InfoCard({ channel, now, ending = false }: Props) {
       <div className="relative flex items-center justify-between gap-[1.2em] px-[4%] pb-[1.1em] pt-[1.8%]">
         {/* что идёт — слева с тем же отступом, что и логотип от правого края;
             время — на нижнем таймлайне */}
-        <span className="min-w-0 truncate text-[1.05em] leading-none text-white/90">
+        <span className="min-w-0 truncate text-[1.05em] leading-none text-ink-1/90">
           {now ? now.title : t('channels')}
         </span>
 
@@ -44,10 +44,10 @@ export function InfoCard({ channel, now, ending = false }: Props) {
         <span className="flex shrink-0 items-center gap-[0.5em]">
           {/* название; HD висит под его правым краем — конец названия прижат
               к фиксированному логотипу, поэтому метка стоит на одном месте */}
-          <span className="relative text-[1.15em] font-bold leading-none text-white">
+          <span className="relative text-[1.15em] font-bold leading-none text-ink-1">
             {channel.name}
             {channel.hd && (
-              <span className="absolute right-0 top-full mt-[0.27em] rounded-[0.25em] bg-white/15 px-[0.45em] py-[0.12em] text-[0.6em] font-bold leading-none text-white">
+              <span className="absolute right-0 top-full mt-[0.27em] rounded-[0.25em] bg-surface-3 px-[0.45em] py-[0.12em] text-[0.6em] font-bold leading-none text-ink-1">
                 HD
               </span>
             )}
@@ -63,7 +63,7 @@ export function InfoCard({ channel, now, ending = false }: Props) {
                 onError={(e) => { (e.target as HTMLImageElement).style.display = 'none' }}
               />
             )}
-            <span className="absolute left-1/2 top-full mt-[0.1em] -translate-x-1/2 font-mono text-[0.7em] leading-none tabular-nums text-white/60">
+            <span className="absolute left-1/2 top-full mt-[0.1em] -translate-x-1/2 font-mono text-[0.7em] leading-none tabular-nums text-ink-2">
               {channel.number}
             </span>
           </span>

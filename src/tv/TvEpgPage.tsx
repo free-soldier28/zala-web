@@ -135,8 +135,8 @@ export function TvEpgPage() {
             <button
               key={i}
               onClick={() => setDayOffset(i)}
-              className={`shrink-0 rounded-[0.4em] border border-white/15 px-[0.8em] py-[0.3em] ${
-                dayOffset === i ? 'bg-white font-semibold text-black' : 'bg-white/10 text-white/75'
+              className={`shrink-0 rounded-[0.4em] border border-surface-3 px-[0.8em] py-[0.3em] ${
+                dayOffset === i ? 'bg-ink-1 font-semibold text-surface' : 'bg-surface-2 text-ink-2'
               }`}
             >
               {dayLabel(i, d)}
@@ -169,7 +169,7 @@ export function TvEpgPage() {
                 <div
                   key={channel.id}
                   ref={(el) => { rowRefs.current[i] = el }}
-                  className={`flex border-b border-white/10 ${i === rowIndex ? 'bg-white/5' : ''}`}
+                  className={`flex border-b border-surface-3 ${i === rowIndex ? 'bg-surface-2' : ''}`}
                   style={{ height: ROW_H }}
                   data-channel-id={channel.id}
                 >
@@ -204,7 +204,7 @@ export function TvEpgPage() {
                           style={{ left: Math.max(0, left) + 1, width: Math.max(width, 40) - 2 }}
                           className={`absolute top-[8px] bottom-[8px] overflow-hidden truncate rounded-[0.4em] px-[0.6em] text-left text-[1em] transition ${
                             isFocused
-                              ? 'bg-white font-semibold text-black ring-4 ring-white'
+                              ? 'bg-ink-1 font-semibold text-surface ring-4 ring-ink-1'
                               : isNow
                                 ? 'bg-surface-3 font-semibold text-ink-1'
                                 : 'bg-surface-2 text-ink-2'

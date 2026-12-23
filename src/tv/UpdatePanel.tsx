@@ -87,21 +87,21 @@ export function UpdatePanel({ open, onClose, actionRef }: Props) {
   }
 
   return (
-    <TvModal label={t('updateTitle')} className="max-w-[24em] rounded-[0.7em] p-[1.4em]">
-        <h2 className="text-[1.35em] font-semibold text-white">{t('updateTitle')}</h2>
+    <TvModal label={t('updateTitle')} className="max-w-[24em] rounded-[0.7em] p-[1.4em] text-center">
+        <h2 className="text-[1.35em] font-semibold text-ink-1">{t('updateTitle')}</h2>
         {current && (
-          <p className="mt-[0.5em] text-[0.9em] text-white/60">
+          <p className="mt-[0.5em] text-[0.9em] text-ink-2">
             {t('updateCurrent')}: {current.versionName || current.versionCode}
           </p>
         )}
-        <p className="mt-[0.8em] min-h-[2.4em] text-[1.02em] leading-snug text-white/85">{line}</p>
+        <p className="mt-[0.8em] min-h-[2.4em] text-[1.02em] leading-snug text-ink-1/85">{line}</p>
         {status?.state === 'available' && (
-          <p className="text-[0.95em] font-semibold text-[#3ecf8e]">{t('updateInstallHint')}</p>
+          <p className="text-[0.95em] font-semibold text-[#1f9d68] dark:text-[#3ecf8e]">{t('updateInstallHint')}</p>
         )}
         <button
           type="button"
           onClick={onClose}
-          className="mt-[0.9em] rounded-[0.45em] bg-white/10 px-[1em] py-[0.4em] text-[0.9em] text-white/75 transition hover:bg-white/15"
+          className="mt-[0.9em] rounded-[0.45em] bg-surface-2 px-[1em] py-[0.4em] text-[0.9em] text-ink-2 transition hover:bg-surface-3"
         >
           {t('pairingClose')}
         </button>

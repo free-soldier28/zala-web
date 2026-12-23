@@ -437,7 +437,7 @@ function TvStage({
         <ExitConfirm open={exitOpen} choice={exitChoice} onCancel={closeExit} onConfirm={confirmExit} />
 
         {numberInput && (
-          <div className="pointer-events-none absolute left-1/2 top-[12%] z-40 -translate-x-1/2 rounded-[0.55em] bg-black/80 px-[0.8em] py-[0.35em] font-mono text-[2.2em] leading-none tabular-nums text-white shadow-lg backdrop-blur-sm">
+          <div className="pointer-events-none absolute left-1/2 top-[12%] z-40 -translate-x-1/2 rounded-[0.55em] border border-surface-3 bg-surface-1/95 px-[0.8em] py-[0.35em] font-mono text-[2.2em] leading-none tabular-nums text-ink-1 shadow-lg backdrop-blur-sm">
             {numberInput}
           </div>
         )}
@@ -448,7 +448,7 @@ function TvStage({
           hint={hint}
           timeline={
             infoUntil > 0 && prog && panel === 'none' ? (
-              <div className="flex items-center gap-[0.8em] font-mono text-[0.95em] leading-none tabular-nums text-white/85">
+              <div className="flex items-center gap-[0.8em] font-mono text-[0.95em] leading-none tabular-nums text-ink-1/85">
                 <span>{fmtTime(prog.start)}</span>
                 <span className="min-w-0 flex-1">
                   <TimelineBar seg={timelineFor(prog, api.progPos, api.lagSec, api.archiveDepth)} />

@@ -22,17 +22,17 @@ export function ExitConfirm({ open, choice, onCancel, onConfirm }: Props) {
     'min-w-[6.6em] rounded-[0.42em] px-[1.1em] py-[0.48em] text-[0.95em] transition focus:outline-none'
 
   return (
-    <TvModal label={t('exitConfirmTitle')} className="max-w-[24em] rounded-[0.65em] px-[1.3em] pb-[1.3em] pt-[1.35em]">
-      <h2 className="text-[1.25em] font-semibold leading-[1.2] tracking-[-0.01em] text-white">{t('exitConfirmTitle')}</h2>
-        <p className="mx-auto mt-[0.55em] max-w-[32em] text-[0.48em] leading-[1.45] text-white/60">{t('exitConfirmText')}</p>
+    <TvModal label={t('exitConfirmTitle')} className="max-w-[24em] rounded-[0.65em] px-[1.3em] pb-[1.3em] pt-[1.35em] text-center">
+      <h2 className="text-[1.25em] font-semibold leading-[1.2] tracking-[-0.01em] text-ink-1">{t('exitConfirmTitle')}</h2>
+        <p className="mx-auto mt-[0.55em] max-w-[32em] text-[0.48em] leading-[1.45] text-ink-2">{t('exitConfirmText')}</p>
         <div className="mt-[1.05em] flex justify-center gap-[0.65em]">
           <button
             type="button"
             onClick={onCancel}
             className={`${buttonBase} ${
               choice === 'cancel'
-                ? 'bg-white font-semibold text-black ring-2 ring-white'
-                : 'bg-white/10 text-white/80 hover:bg-white/15'
+                ? 'bg-ink-1 font-semibold text-surface ring-2 ring-ink-1'
+                : 'bg-surface-2 text-ink-2 hover:bg-surface-3'
             }`}
           >
             {t('exitConfirmCancel')}
@@ -42,8 +42,8 @@ export function ExitConfirm({ open, choice, onCancel, onConfirm }: Props) {
             onClick={onConfirm}
             className={`${buttonBase} ${
               choice === 'exit'
-                ? 'bg-white font-semibold text-black ring-2 ring-white'
-                : 'bg-white/10 text-white/80 hover:bg-white/15'
+                ? 'bg-ink-1 font-semibold text-surface ring-2 ring-ink-1'
+                : 'bg-surface-2 text-ink-2 hover:bg-surface-3'
             }`}
           >
             {t('exitConfirmOk')}

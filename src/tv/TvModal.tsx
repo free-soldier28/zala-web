@@ -16,7 +16,8 @@ export function TvModal({ label, className = 'max-w-[24em] rounded-[0.7em] p-[1.
       aria-modal="true"
       aria-label={label}
     >
-      <div className={`w-full border border-white/15 bg-[#12171e] text-center shadow-2xl ${className}`}>
+      <div className={`w-full border border-surface-3 bg-surface-1 text-ink-1 shadow-2xl ${className}`}>
+
         {children}
       </div>
     </div>

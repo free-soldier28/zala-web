@@ -46,8 +46,8 @@ describe('ProgrammePanel — список передач канала', () => {
 
     const buttons = screen.getAllByRole('button')
     // первая (прошедшая) передача выбрана, её время приглушено
-    expect(buttons[0].className).toContain('bg-white/15')
-    expect(buttons[0].querySelector('span')!.className).toContain('text-white/40')
+    expect(buttons[0].className).toContain('bg-surface-2')
+    expect(buttons[0].querySelector('span')!.className).toContain('text-ink-3')
     expect(buttons[0].textContent).toContain('Прошедшая')
     // у текущей передачи — точка эфира, у будущей её нет
     expect(buttons[1].querySelector('.bg-live')).toBeTruthy()

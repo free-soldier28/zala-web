@@ -48,7 +48,7 @@ function MarqueeText({ text, active }: { text: string; active: boolean }) {
     : undefined
 
   return (
-    <span ref={boxRef} className="block overflow-hidden whitespace-nowrap text-[1.05em] text-white">
+    <span ref={boxRef} className="block overflow-hidden whitespace-nowrap text-[1.05em] text-ink-1">
       {anim ? (
         <span className="tv-marquee inline-flex" style={motion}>
           <span ref={textRef} className="shrink-0">{text}</span>
@@ -162,13 +162,13 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
 
   return (
     <div
-      className="absolute inset-y-0 left-0 flex w-[30%] max-w-[30em] flex-col bg-black/85 backdrop-blur-sm"
+      className="absolute inset-y-0 left-0 flex w-[30%] max-w-[30em] flex-col border-r border-surface-3 bg-surface-1/95 backdrop-blur-sm"
       role="dialog"
       aria-label={t('channelList')}
     >
       {/* категории — одна горизонтальная лента: список каналов получает
           почти всю высоту панели, лента прокручивается к выбранной фишке */}
-      <div className="shrink-0 border-b border-white/10 px-[0.6em] py-[0.45em]">
+      <div className="shrink-0 border-b border-surface-3 px-[0.6em] py-[0.45em]">
         <div
           ref={catsRef}
           className="flex flex-nowrap gap-[0.35em] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -181,9 +181,9 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
               className={`shrink-0 whitespace-nowrap rounded-[0.35em] px-[0.55em] py-[0.22em] text-[0.88em] transition ${
                 i === catIndex
                   ? zone === 'categories'
-                    ? 'bg-white text-black ring-2 ring-white'
-                    : 'bg-white/80 text-black'
-                  : 'bg-white/10 text-white/75'
+                    ? 'bg-ink-1 text-surface ring-2 ring-ink-1'
+                    : 'bg-ink-1/85 text-surface'
+                  : 'bg-surface-2 text-ink-2 hover:bg-surface-3'
               }`}
             >
               {cat}
@@ -204,21 +204,21 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
               onClick={() => { setRowIndex(i); setZone('channels'); onSelect(c) }}
               className={`mx-[0.35em] my-[0.08em] flex cursor-pointer items-center gap-[0.6em] rounded-[0.55em] px-[0.6em] py-[0.3em] transition-colors ${
                 focused
-                  ? 'bg-gradient-to-r from-white/20 via-white/10 to-transparent ring-1 ring-inset ring-white/35'
+                  ? 'bg-gradient-to-r from-ink-1/15 via-ink-1/10 to-transparent ring-1 ring-inset ring-ink-1/35'
                   : ''
               }`}
             >
               {/* номер канала — надстрочная подпись над названием (как в TV-гайдах) */}
               <ChannelLogo channel={c} size="sm" />
               <span className="min-w-0 flex-1 leading-tight">
-                <span className="block font-mono text-[0.72em] tabular-nums text-white/45">{c.number}</span>
+                <span className="block font-mono text-[0.72em] tabular-nums text-ink-3">{c.number}</span>
                 <MarqueeText text={c.name} active={focused} />
               </span>
-              {c.hd && <span className="shrink-0 rounded bg-white/15 px-[0.3em] text-[0.72em] font-bold">HD</span>}
+              {c.hd && <span className="shrink-0 rounded bg-surface-3 px-[0.3em] text-[0.72em] font-bold text-ink-1">HD</span>}
             </div>
           )
         })}
-        {!rows.length && <p className="p-[1em] text-white/60">{t('nothingFound')}</p>}
+        {!rows.length && <p className="p-[1em] text-ink-2">{t('nothingFound')}</p>}
       </div>
     </div>
   )
@@ -232,20 +232,20 @@ export function ChannelPreview({ channel, now }: { channel: Channel; now?: Progr
       <div className="flex items-center gap-[0.6em]">
         <ChannelLogo channel={channel} size="lg" />
         <div className="min-w-0">
-          <p className="truncate text-[1.4em] font-bold text-white">{channel.name}</p>
-          <p className="text-[0.9em] text-white/60">{channel.number} · {channel.category}</p>
+          <p className="truncate text-[1.4em] font-bold text-ink-1">{channel.name}</p>
+          <p className="text-[0.9em] text-ink-2">{channel.number} · {channel.category}</p>
         </div>
       </div>
       {now ? (
         <>
-          <p className="mt-[0.6em] text-[1.05em] text-white/90">
-            <span className="font-mono tabular-nums text-white/55">{fmtTime(now.start)}–{fmtTime(now.stop)} </span>
+          <p className="mt-[0.6em] text-[1.05em] text-ink-1/90">
+            <span className="font-mono tabular-nums text-ink-3">{fmtTime(now.start)}–{fmtTime(now.stop)} </span>
             {now.title}
           </p>
-          {now.description && <p className="mt-[0.3em] line-clamp-3 text-[0.85em] leading-snug text-white/60">{now.description}</p>}
+          {now.description && <p className="mt-[0.3em] line-clamp-3 text-[0.85em] leading-snug text-ink-2">{now.description}</p>}
         </>
       ) : (
-        <p className="mt-[0.6em] text-[0.95em] text-white/50">{t('channels')}</p>
+        <p className="mt-[0.6em] text-[0.95em] text-ink-3">{t('channels')}</p>
       )}
     </div>
   )

@@ -12,15 +12,15 @@ interface Props {
  */
 export function TimelineBar({ seg }: Props) {
   return (
-    <span className="relative block h-[0.35em] w-full rounded-full bg-white/15">
+    <span className="relative block h-[0.35em] w-full rounded-full bg-ink-1/15">
       {/* доступный для перемотки участок — светлее остальной шкалы */}
       <span
-        className="absolute inset-y-0 rounded-full bg-white/50"
+        className="absolute inset-y-0 rounded-full bg-ink-1/50"
         style={{ left: `${seg.seekLeft}%`, width: `${seg.seekWidth}%` }}
       />
       {/* точка — где сейчас воспроизведение */}
       <span
-        className="absolute top-1/2 h-[0.9em] w-[0.9em] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow"
+        className="absolute top-1/2 h-[0.9em] w-[0.9em] -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-1 shadow"
         style={{ left: `${seg.dot}%` }}
       />
     </span>

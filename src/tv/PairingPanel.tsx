@@ -48,24 +48,24 @@ export function PairingPanel({ open, onClose }: Props) {
   if (!open) return null
 
   return (
-    <TvModal label={t('pairingTitle')} className="max-w-[26em] rounded-[0.7em] p-[1.4em]">
-        <h2 className="text-[1.35em] font-semibold text-white">{t('pairingTitle')}</h2>
+    <TvModal label={t('pairingTitle')} className="max-w-[26em] rounded-[0.7em] p-[1.4em] text-center">
+        <h2 className="text-[1.35em] font-semibold text-ink-1">{t('pairingTitle')}</h2>
         {nativeAvailable ? (
           <>
-            <p className="mt-[0.8em] text-[0.9em] uppercase tracking-[0.12em] text-white/55">{t('pairingCodeLabel')}</p>
-            <div className="my-[0.35em] font-mono text-[2.8em] leading-none tracking-[0.25em] text-white tabular-nums">{code}</div>
-            <p className="text-[0.92em] leading-snug text-white/65">{t('pairingHint')}</p>
-            <p className={`mt-[0.7em] text-[1.05em] font-semibold ${paired ? 'text-[#3ecf8e]' : 'text-white/80'}`}>
+            <p className="mt-[0.8em] text-[0.9em] uppercase tracking-[0.12em] text-ink-2">{t('pairingCodeLabel')}</p>
+            <div className="my-[0.35em] font-mono text-[2.8em] leading-none tracking-[0.25em] text-ink-1 tabular-nums">{code}</div>
+            <p className="text-[0.92em] leading-snug text-ink-2">{t('pairingHint')}</p>
+            <p className={`mt-[0.7em] text-[1.05em] font-semibold ${paired ? 'text-[#1f9d68] dark:text-[#3ecf8e]' : 'text-ink-2'}`}>
               {paired ? t('pairingConnected') : t('pairingWaiting')}
             </p>
           </>
         ) : (
-          <p className="mt-[0.8em] text-[0.95em] leading-snug text-white/70">{t('pairingNoNative')}</p>
+          <p className="mt-[0.8em] text-[0.95em] leading-snug text-ink-2">{t('pairingNoNative')}</p>
         )}
         <button
           type="button"
           onClick={onClose}
-          className="mt-[0.9em] rounded-[0.45em] bg-white/10 px-[1em] py-[0.4em] text-[0.9em] text-white/75 transition hover:bg-white/15"
+          className="mt-[0.9em] rounded-[0.45em] bg-surface-2 px-[1em] py-[0.4em] text-[0.9em] text-ink-2 transition hover:bg-surface-3"
         >
           {t('pairingClose')}
         </button>

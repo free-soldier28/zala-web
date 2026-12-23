@@ -159,14 +159,14 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
 
   return (
     <div
-      className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black/90 via-black/70 to-transparent px-[5%] pb-[2.4em] pt-[3%]"
+      className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-surface/95 via-surface/80 to-transparent px-[5%] pb-[2.4em] pt-[3%]"
     >
       {/* шкала передачи в точке воспроизведения */}
       {api.archiveAvailable && api.prog && (
         <div className="mb-[0.6em]">
-          <div className="mb-[0.2em] flex items-baseline justify-between gap-[1em] text-[0.95em] tabular-nums text-white/75">
+          <div className="mb-[0.2em] flex items-baseline justify-between gap-[1em] text-[0.95em] tabular-nums text-ink-1/75">
             <span>{fmtTime(api.prog.start)}</span>
-            <span className="min-w-0 flex-1 truncate text-center text-white">{api.prog.title}</span>
+            <span className="min-w-0 flex-1 truncate text-center text-ink-1">{api.prog.title}</span>
             <span>{fmtTime(api.prog.stop)}</span>
           </div>
           {/* светлая часть — можно перемотать, тёмная — будущий эфир; точка — позиция */}
@@ -178,7 +178,7 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
           это или эфир (точка левее риски эфира); в архиве оставляем только
           отставание от эфира — кнопка «В эфир» есть в ряду кнопок */}
       {api.archiveOn && (
-        <div className="mb-[0.5em] flex items-baseline gap-[1em] text-[1.05em] text-white">
+        <div className="mb-[0.5em] flex items-baseline gap-[1em] text-[1.05em] text-ink-1">
           <span className="font-mono tabular-nums">−{fmtHms(api.lagSec)}</span>
         </div>
       )}
@@ -197,10 +197,10 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
             onClick={action.run}
             className={`shrink-0 whitespace-nowrap rounded-[0.45em] px-[1em] py-[0.5em] text-[1.15em] font-semibold transition ${
               i === btn
-                ? 'bg-white text-black ring-4 ring-white/90'
+                ? 'bg-ink-1 text-surface ring-4 ring-ink-1/80'
                 : action.active
-                  ? 'bg-white/25 text-white'
-                  : 'bg-white/10 text-white hover:bg-white/20'
+                  ? 'bg-surface-3 text-ink-1'
+                  : 'bg-surface-2 text-ink-1 hover:bg-surface-3'
             } disabled:opacity-35`}
           >
             {action.icon ?? action.label}

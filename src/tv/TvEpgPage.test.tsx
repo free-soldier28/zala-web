@@ -164,25 +164,25 @@ describe('TvEpgPage — программа передач под пульт', ()
 
   it('↑↓ двигает курсор по каналам, ↑ с первой строки переключает день', () => {
     const { container, ensureEpg } = setup()
-    expect(rowClass(container, 'ch1')).toContain('bg-white/5')
+    expect(rowClass(container, 'ch1')).toContain('bg-surface-2')
 
     const ev = press('ArrowDown')
     expect(ev.defaultPrevented).toBe(true)
-    expect(rowClass(container, 'ch2')).toContain('bg-white/5')
+    expect(rowClass(container, 'ch2')).toContain('bg-surface-2')
 
     press('ArrowDown')
     press('ArrowDown') // дальше последнего канала не уходит
-    expect(rowClass(container, 'ch4')).toContain('bg-white/5')
+    expect(rowClass(container, 'ch4')).toContain('bg-surface-2')
 
     press('ArrowUp')
-    expect(rowClass(container, 'ch2')).toContain('bg-white/5')
+    expect(rowClass(container, 'ch2')).toContain('bg-surface-2')
 
     // поднимаемся к первой строке и переключаем день
     press('ArrowUp')
-    expect(rowClass(container, 'ch1')).toContain('bg-white/5')
+    expect(rowClass(container, 'ch1')).toContain('bg-surface-2')
     const before = ensureEpg.mock.calls.length
     press('ArrowUp')
-    expect(rowClass(container, 'ch1')).toContain('bg-white/5')
+    expect(rowClass(container, 'ch1')).toContain('bg-surface-2')
     const dates = ensureEpg.mock.calls.slice(before).map((c) => c[1].getTime())
     const tomorrow = todayStart(1).getTime()
     expect(dates.some((t) => t === tomorrow)).toBe(true)
@@ -326,7 +326,7 @@ describe('TvEpgPage — программа передач под пульт', ()
     fireEvent.click(buttons[2])
     const dates = ensureEpg.mock.calls.map((c) => c[1].getTime())
     expect(dates).toContain(todayStart(2).getTime())
-    expect(buttons[2].className).toContain('bg-white')
+    expect(buttons[2].className).toContain('bg-ink-1')
   })
 
   it('линия «сейчас» рисуется только для сегодняшнего дня', () => {

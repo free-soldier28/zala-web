@@ -55,7 +55,7 @@ function press(apiRef: { current: Handle | null }, key: string): boolean {
 }
 
 function selectedLabel(container: HTMLElement): string | null {
-  const active = [...container.querySelectorAll('[role="menuitem"]')].find((b) => b.className.includes('bg-white font-semibold text-black'))
+  const active = [...container.querySelectorAll('[role="menuitem"]')].find((b) => b.className.includes('bg-ink-1 font-semibold text-surface'))
   return active?.textContent ?? null
 }
 
