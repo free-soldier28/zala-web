@@ -18,7 +18,7 @@ export function ExitConfirm({ open, choice, onCancel, onConfirm }: Props) {
   if (!open) return null
 
   const buttonBase =
-    'min-w-[7em] rounded-[0.45em] px-[1.2em] py-[0.55em] text-[1em] transition focus:outline-none'
+    'min-w-[6.6em] rounded-[0.42em] px-[1.1em] py-[0.48em] text-[0.95em] transition focus:outline-none'
 
   return (
     <div
@@ -27,10 +27,10 @@ export function ExitConfirm({ open, choice, onCancel, onConfirm }: Props) {
       aria-modal="true"
       aria-label={t('exitConfirmTitle')}
     >
-      <div className="w-full max-w-[28em] rounded-[0.7em] border border-white/15 bg-[#12171e] p-[1.4em] text-center shadow-2xl">
-        <h2 className="text-[1.35em] font-semibold text-white">{t('exitConfirmTitle')}</h2>
-        <p className="mt-[0.7em] text-[0.95em] leading-snug text-white/70">{t('exitConfirmText')}</p>
-        <div className="mt-[1.1em] flex justify-center gap-[0.7em]">
+      <div className="w-full max-w-[24em] rounded-[0.65em] border border-white/15 bg-[#12171e] px-[1.3em] pb-[1.3em] pt-[1.35em] text-center shadow-2xl">
+        <h2 className="text-[1.25em] font-semibold leading-[1.2] tracking-[-0.01em] text-white">{t('exitConfirmTitle')}</h2>
+        <p className="mx-auto mt-[0.55em] max-w-[32em] text-[0.48em] leading-[1.45] text-white/60">{t('exitConfirmText')}</p>
+        <div className="mt-[1.05em] flex justify-center gap-[0.65em]">
           <button
             type="button"
             onClick={onCancel}
@@ -47,14 +47,13 @@ export function ExitConfirm({ open, choice, onCancel, onConfirm }: Props) {
             onClick={onConfirm}
             className={`${buttonBase} ${
               choice === 'exit'
-                ? 'bg-[#b3261e] font-semibold text-white ring-2 ring-white'
-                : 'bg-[#b3261e]/60 text-white/85 hover:bg-[#b3261e]/80'
+                ? 'bg-white font-semibold text-black ring-2 ring-white'
+                : 'bg-white/10 text-white/80 hover:bg-white/15'
             }`}
           >
             {t('exitConfirmOk')}
           </button>
         </div>
-        <p className="mt-[0.9em] text-[0.82em] text-white/45">{t('exitConfirmHint')}</p>
       </div>
     </div>
   )

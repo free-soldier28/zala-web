@@ -15,13 +15,14 @@ function render(choice: 'cancel' | 'exit' = 'cancel', open = true) {
 }
 
 describe('ExitConfirm — подтверждение полного закрытия', () => {
-  it('показывает предупреждение и выбор «Отмена» / «Закрыть»', () => {
+  it('показывает короткое предупреждение и выбор «Отмена» / «Закрыть»', () => {
     const html = render()
     expect(html).toContain('Закрыть приложение?')
-    expect(html).toContain('полностью закрыто')
+    expect(html).toContain('Трансляция остановится.')
     expect(html).toContain('Отмена')
     expect(html).toContain('Закрыть')
     expect(html).toContain('role="dialog"')
+    expect(html).not.toContain('←→')
   })
 
   it('по умолчанию выделена «Отмена», а не подтверждение выхода', () => {
@@ -32,7 +33,8 @@ describe('ExitConfirm — подтверждение полного закрыт
 
   it('при выборе «Закрыть» выделяется кнопка подтверждения', () => {
     const html = render('exit')
-    expect(html).toMatch(/bg-\[#b3261e\] font-semibold text-white ring-2 ring-white[^>]*>Закрыть/)
+    expect(html).toMatch(/bg-white font-semibold text-black ring-2 ring-white[^>]*>Закрыть/)
+    expect(html).not.toContain('b3261e')
   })
 
   it('ничего не рендерит при open=false', () => {
