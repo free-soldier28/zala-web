@@ -67,6 +67,7 @@ const ru = {
   tomorrow: 'Завтра',
 
   enableSound: 'Включить звук',
+  soundBlockedTv: 'Звук выключен — нажмите любую кнопку пульта',
   streamUnavailable: 'Поток недоступен',
   streamUnavailableHint: 'Демо-поток не отвечает. Попробуйте другой канал.',
   positionInProgramme: 'Позиция в передаче',
@@ -182,6 +183,7 @@ export const messages = {
     tomorrow: 'Tomorrow',
 
     enableSound: 'Enable sound',
+    soundBlockedTv: 'Sound is off — press any remote button',
     streamUnavailable: 'Stream unavailable',
     streamUnavailableHint: 'The stream is not responding. Try another channel.',
     positionInProgramme: 'Position in programme',
@@ -291,6 +293,7 @@ export const messages = {
     tomorrow: 'Заўтра',
 
     enableSound: 'Уключыць гук',
+    soundBlockedTv: 'Гук выключаны — націсніце любую кнопку пульта',
     streamUnavailable: 'Паток недаступны',
     streamUnavailableHint: 'Паток не адказвае. Паспрабуйце іншы канал.',
     positionInProgramme: 'Пазіцыя ў перадачы',

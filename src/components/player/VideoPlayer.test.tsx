@@ -263,7 +263,7 @@ describe('VideoPlayer', () => {
     let calls = 0
     media.setPlayImpl(() => {
       calls++
-      if (calls === 1) return Promise.reject(new Error('autoplay blocked'))
+      if (calls === 1) return Promise.reject(new DOMException('autoplay blocked', 'NotAllowedError'))
       media.state.paused = false
       return Promise.resolve()
     })
@@ -287,7 +287,7 @@ describe('VideoPlayer', () => {
     let calls = 0
     first.media.setPlayImpl(() => {
       calls++
-      if (calls === 1) return Promise.reject(new Error('blocked'))
+      if (calls === 1) return Promise.reject(new DOMException('blocked', 'NotAllowedError'))
       first.media.state.paused = false
       return Promise.resolve()
     })
@@ -306,7 +306,7 @@ describe('VideoPlayer', () => {
     let calls2 = 0
     second.media.setPlayImpl(() => {
       calls2++
-      if (calls2 === 1) return Promise.reject(new Error('blocked'))
+      if (calls2 === 1) return Promise.reject(new DOMException('blocked', 'NotAllowedError'))
       second.media.state.paused = false
       return Promise.resolve()
     })
@@ -317,6 +317,57 @@ describe('VideoPlayer', () => {
     act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX' })) })
     expect(second.media.state.muted).toBe(false)
     expect(screen.queryByRole('button', { name: /Включить звук/ })).toBeNull()
+  })
+
+  it('в ТВ-режиме не наследует и не сохраняет mute, включает звук по любой кнопке', async () => {
+    localStorage.setItem('zala-web.muted', '1')
+    let api!: PlayerApi
+    const { media } = await renderPlayer({
+      tv: true,
+      children: (a: PlayerApi) => { api = a; return null },
+    })
+    await manifestParsed()
+    expect(media.state.muted).toBe(false)
+    expect(api.muted).toBe(false)
+
+    // автоблокировка: показываем ТВ-подсказку, звук включается первой же кнопкой пульта
+    let calls = 0
+    media.setPlayImpl(() => {
+      calls++
+      if (calls === 1) return Promise.reject(new DOMException('blocked', 'NotAllowedError'))
+      media.state.paused = false
+      return Promise.resolve()
+    })
+    await act(async () => { latestHls().emit('MANIFEST_PARSED') })
+    expect(await screen.findByText(/Звук выключен — нажмите любую кнопку пульта/)).toBeTruthy()
+    expect(media.state.muted).toBe(true)
+
+    act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter' })) })
+    expect(media.state.muted).toBe(false)
+    expect(screen.queryByText(/Звук выключен/)).toBeNull()
+
+    // mute в ТВ-режиме не пишется в localStorage
+    localStorage.clear()
+    act(() => api.setMute(true))
+    expect(localStorage.getItem('zala-web.muted')).toBeNull()
+  })
+
+  it('не выключает звук при AbortError или обычной ошибке play()', async () => {
+    const { media } = await renderPlayer()
+    media.setPlayImpl(() => Promise.reject(new DOMException('interrupted', 'AbortError')))
+    await manifestParsed()
+    await waitFor(() => expect(media.play).toHaveBeenCalled())
+    expect(media.state.muted).toBe(false)
+    expect(screen.queryByText(/Звук выключен|Включить звук/)).toBeNull()
+    cleanup()
+
+    hlsMock.instances.length = 0
+    const second = await renderPlayer()
+    second.media.setPlayImpl(() => Promise.reject(new Error('decoder error')))
+    await manifestParsed()
+    await waitFor(() => expect(second.media.play).toHaveBeenCalled())
+    expect(second.media.state.muted).toBe(false)
+    expect(screen.queryByText(/Звук выключен|Включить звук/)).toBeNull()
   })
 
   it('использует нативный HLS, если hls.js не поддерживается, а браузер умеет mpegurl', async () => {

@@ -170,9 +170,9 @@ export function VideoPlayer({
   const playSrc = archiveUrl(src, lagSec)
 
   const [playing, setPlaying] = useState(false)
-  // звук: стартуем с тем состоянием, которое пользователь оставил в прошлый раз;
-  // если браузер заблокирует автоплей со звуком — покажем кнопку «Включить звук»
-  const [muted, setMuted] = useState(loadMuted)
+  // звук: на компьютере стартуем с сохранённого состояния, на ТВ всегда со звуком
+  // (там отдельный mute телевизора и пульт, сохранённый mute только путает)
+  const [muted, setMuted] = useState(() => (tv ? false : loadMuted()))
   const mutedRef = useRef(muted)
   useEffect(() => { mutedRef.current = muted }, [muted])
   /** Единая точка смены звука: сразу снимает плашку «Включить звук»,
@@ -181,15 +181,22 @@ export function VideoPlayer({
     mutedRef.current = value
     setMuted(value)
     if (!value) setNeedUnmute(false)
-    if (persist) saveMuted(value)
-  }, [])
+    if (persist && !tv) saveMuted(value)
+  }, [tv])
   const [needUnmute, setNeedUnmute] = useState(false)
 
   // Браузер блокирует автоплей со звуком до первого действия на странице.
   // Любой первый тап/клавиша — уже жест, включаем звук и убираем плашку.
   useEffect(() => {
     if (!needUnmute) return
-    const onGesture = () => applyMute(false)
+    const onGesture = () => {
+      const v = videoRef.current
+      if (v) {
+        v.muted = false
+        void v.play().catch(() => { /* поток уже играет или загрузится */ })
+      }
+      applyMute(false)
+    }
     window.addEventListener('pointerdown', onGesture, { once: true })
     window.addEventListener('keydown', onGesture, { once: true })
     return () => {
@@ -214,6 +221,9 @@ export function VideoPlayer({
   const [castCtx, setCastCtx] = useState<CastContext | null>(null)
   const [canCast, setCanCast] = useState(false)
   const [casting, setCasting] = useState(false)
+  // перезапуск HLS-потока, если видео декодируется, а звуковая дорожка молчит
+  const [reloadToken, setReloadToken] = useState(0)
+  const retriedAudioRef = useRef<Set<string>>(new Set())
   /** какой адрес уже отдан приёмнику — чтобы не перезагружать тот же канал */
   const castedUrlRef = useRef<string | null>(null)
 
@@ -264,11 +274,39 @@ export function VideoPlayer({
     let hls: Hls | null = null
     let cancelled = false
 
+    /** play() с правильной обработкой блокировки звука и гонок при смене потока. */
+    const playSafely = (video: HTMLVideoElement, onBlocked: () => void) => {
+      video.muted = false
+      void video.play().catch((err: unknown) => {
+        if (cancelled) return
+        const name = (err as { name?: string } | null)?.name
+        // Только политика автоплея реально блокирует звук; AbortError — это
+        // прерванный предыдущий load, а не повод выключать звук навсегда.
+        if (name === 'NotAllowedError') {
+          onBlocked()
+          return
+        }
+        if (name !== 'AbortError') setPlaying(false)
+      })
+    }
+
+    const onAutoplayBlocked = () => {
+      video.muted = true
+      applyMute(true, false)
+      setNeedUnmute(true)
+      void video.play().catch(() => { if (!cancelled) setPlaying(false) })
+    }
+
     const attachNative = () => {
       video.src = playSrc
-      video.muted = mutedRef.current
-      setStatus('ready')
-      void video.play().catch(() => setPlaying(false))
+      if (mutedRef.current) {
+        video.muted = true
+        setStatus('ready')
+        void video.play().catch(() => { if (!cancelled) setPlaying(false) })
+      } else {
+        setStatus('ready')
+        playSafely(video, onAutoplayBlocked)
+      }
     }
 
     void import('hls.js')
@@ -279,24 +317,27 @@ export function VideoPlayer({
           hlsRef.current = hls
           hls.loadSource(playSrc)
           hls.attachMedia(video)
+          const ensureAudioTrack = () => {
+            if (!hls) return
+            const tracks = (hls as Hls & { audioTracks?: unknown[] }).audioTracks
+            // если в потоке есть отдельные аудиодорожки, но ни одна не выбрана —
+            // включаем первую, иначе видео играет без звука
+            if (Array.isArray(tracks) && tracks.length > 0 && hls.audioTrack < 0) hls.audioTrack = 0
+          }
           hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
+            ensureAudioTrack()
             setStatus('ready')
             // звук был выключен в прошлый раз — не навязываем его снова
             if (mutedRef.current) {
               video.muted = true
-              void video.play().catch(() => setPlaying(false))
+              void video.play().catch(() => { if (!cancelled) setPlaying(false) })
               return
             }
-            // пытаемся стартовать со звуком; при блокировке — muted + кнопка
-            video.muted = false
-            video.play().catch(() => {
-              // это не выбор пользователя, поэтому не сохраняем в настройках
-              video.muted = true
-              setMuted(true)
-              setNeedUnmute(true)
-              void video.play().catch(() => setPlaying(false))
-            })
+            // пытаемся стартовать со звуком; при блокировке — muted + подсказка
+            playSafely(video, onAutoplayBlocked)
           })
+          const audioUpdated = HlsLib.Events?.AUDIO_TRACKS_UPDATED
+          if (audioUpdated) hls.on(audioUpdated, ensureAudioTrack)
           hls.on(HlsLib.Events.ERROR, (_e, data) => {
             if (!data.fatal) return
             // точка архива недоступна (глубина меньше, запись стёрта) — возвращаемся в эфир
@@ -320,6 +361,11 @@ export function VideoPlayer({
       hls?.destroy()
       hlsRef.current = null
     }
+  }, [playSrc, reloadToken, applyMute])
+
+  // новая попытка авто-восстановления звука для нового канала/потока
+  useEffect(() => {
+    retriedAudioRef.current.delete(playSrc)
   }, [playSrc])
 
   // --- sync UI with video events ---
@@ -354,6 +400,35 @@ export function VideoPlayer({
       v.volume = volume
     }
   }, [muted, volume])
+
+  // Авто-восстановление звука: в Chromium/WebView есть счётчики декодированных
+  // байт. Если видео декодируется, звук включён, но аудиобайты не растут —
+  // перезапускаем HLS один раз (частый случай — сбой/зависание аудиодорожки).
+  useEffect(() => {
+    if (!playing || muted || volume === 0 || status !== 'ready') return
+    const v = videoRef.current as (HTMLVideoElement & {
+      webkitAudioDecodedByteCount?: number
+      webkitVideoDecodedByteCount?: number
+    }) | null
+    if (!v || typeof v.webkitAudioDecodedByteCount !== 'number' || typeof v.webkitVideoDecodedByteCount !== 'number') return
+
+    const baseAudio = v.webkitAudioDecodedByteCount
+    const baseVideo = v.webkitVideoDecodedByteCount
+    let ticks = 0
+    const timer = window.setInterval(() => {
+      if (v.paused) return
+      ticks += 1
+      if (ticks < 4) return
+      window.clearInterval(timer)
+      const audioBytes = v.webkitAudioDecodedByteCount ?? 0
+      const videoBytes = v.webkitVideoDecodedByteCount ?? 0
+      if (videoBytes > baseVideo && audioBytes === baseAudio && !retriedAudioRef.current.has(playSrc)) {
+        retriedAudioRef.current.add(playSrc)
+        setReloadToken((n) => n + 1)
+      }
+    }, 2000)
+    return () => window.clearInterval(timer)
+  }, [playing, muted, volume, status, playSrc, reloadToken])
 
   const showControls = useCallback(() => {
     setControlsVisible(true)
@@ -523,19 +598,26 @@ export function VideoPlayer({
         {...{ 'x-webkit-airplay': 'allow' }}
       />
 
-      {/* Браузер заблокировал автоплей со звуком — предлагаем включить */}
-      {!tv && needUnmute && (
-        <button
-          onClick={(e) => {
-            e.stopPropagation()
-            const v = videoRef.current
-            if (v) void v.play()
-            applyMute(false)
-          }}
-          className="absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded-full bg-black/70 px-4 py-2 text-xs font-semibold text-white backdrop-blur transition hover:bg-black/85"
-        >
-          🔇 {t('enableSound')}
-        </button>
+      {/* Браузер заблокировал автоплей со звуком — предлагаем включить.
+          В ТВ-режиме подсказка видна, а звук включит любая кнопка пульта. */}
+      {needUnmute && (
+        tv ? (
+          <div className="pointer-events-none absolute left-1/2 top-[12%] z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/75 px-4 py-2 text-sm font-semibold text-white backdrop-blur-sm">
+            🔇 {t('soundBlockedTv')}
+          </div>
+        ) : (
+          <button
+            onClick={(e) => {
+              e.stopPropagation()
+              const v = videoRef.current
+              if (v) void v.play()
+              applyMute(false)
+            }}
+            className="absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded-full bg-black/70 px-4 py-2 text-xs font-semibold text-white backdrop-blur transition hover:bg-black/85"
+          >
+            🔇 {t('enableSound')}
+          </button>
+        )
       )}
 
       {status === 'loading' && (
