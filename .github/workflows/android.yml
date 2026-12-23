@@ -48,6 +48,14 @@ jobs:
           VERSION_NAME: 1.0.${{ github.run_number }}
         run: bash android/build.sh
 
+      - name: Verify APK version
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          if [ -d "$SDK/build-tools/35.0.0" ]; then BT="$SDK/build-tools/35.0.0"; else BT="$SDK/build-tools/34.0.0"; fi
+          "$BT/aapt2" dump badging android/build/zala-web-tv.apk | head -1 | tee /tmp/badging.txt
+          grep -q "versionCode='${{ github.run_number }}'" /tmp/badging.txt
+          grep -q "versionName='1.0.${{ github.run_number }}'" /tmp/badging.txt
+
       - name: Write version info
         run: |
           cat > android/build/version.json <<EOF

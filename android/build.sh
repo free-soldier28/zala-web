@@ -24,13 +24,19 @@ mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
 VER_ARGS=()
 [ -n "${VERSION_CODE:-}" ] && VER_ARGS+=(--version-code "$VERSION_CODE")
 [ -n "${VERSION_NAME:-}" ] && VER_ARGS+=(--version-name "$VERSION_NAME")
-"$BT/aapt2" link -o "$OUT/base.apk" \
+# без --replace-version aapt2 игнорирует --version-code/--version-name,
+# если в AndroidManifest.xml уже заданы versionCode/versionName
+REPLACE_ARGS=()
+[ ${#VER_ARGS[@]} -gt 0 ] && REPLACE_ARGS=(--replace-version)
+"$BT/aapt2" link \
+  "${REPLACE_ARGS[@]}" \
+  "${VER_ARGS[@]}" \
+  -o "$OUT/base.apk" \
   -I "$PLATFORM" \
   --manifest "$ROOT/AndroidManifest.xml" \
   --java "$OUT/gen" \
   "$OUT/res.zip" \
-  --auto-add-overlay \
-  "${VER_ARGS[@]}"
+  --auto-add-overlay
 
 # 3. компиляция Java
 find "$ROOT/src" "$OUT/gen" -name '*.java' > "$OUT/sources.txt"
