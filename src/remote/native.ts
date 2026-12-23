@@ -15,6 +15,7 @@ export interface ZalaNativeBridge {
   getVersionInfo?: () => string
   checkUpdate?: () => void
   installUpdate?: (url: string) => void
+  exitApp?: () => void
 }
 
 export interface NativeUpdaterBridge extends ZalaNativeBridge {
@@ -35,6 +36,28 @@ export function getNativeUpdater(): NativeUpdaterBridge | null {
     return null
   }
   return bridge as NativeUpdaterBridge
+}
+
+/** Доступно ли полное закрытие приложения (только в Android TV обёртке). */
+export function canExitNativeApp(): boolean {
+  return getNativeExit() !== null
+}
+
+/** Полностью закрыть приложение через нативный мост; false — моста нет. */
+export function exitNativeApp(): boolean {
+  const exit = getNativeExit()
+  if (!exit) return false
+  exit()
+  return true
+}
+
+function getNativeExit(): (() => void) | null {
+  if (typeof window === 'undefined') return null
+  const w = window as unknown as { ZalaNative?: { exitApp?: unknown } }
+  const bridge = w.ZalaNative
+  if (!bridge || typeof bridge.exitApp !== 'function') return null
+  const fn = bridge.exitApp as () => void
+  return () => fn.call(bridge)
 }
 
 export function getNativeBridge(): ZalaNativeBridge | null {

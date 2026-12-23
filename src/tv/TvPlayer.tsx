@@ -22,6 +22,8 @@ import { ProgrammePanel } from './ProgrammePanel'
 import { TvBottomHud } from './TvBottomHud'
 import { PairingPanel } from './PairingPanel'
 import { UpdatePanel } from './UpdatePanel'
+import { ExitConfirm, type ExitChoice } from './ExitConfirm'
+import { canExitNativeApp, exitNativeApp } from '../remote/native'
 
 const INFO_MS = 5000
 
@@ -156,6 +158,10 @@ function TvStage({
   const [numberInput, setNumberInput] = useState('')
   const [pairingOpen, setPairingOpen] = useState(false)
   const [updateOpen, setUpdateOpen] = useState(false)
+  const [exitOpen, setExitOpen] = useState(false)
+  const [exitChoice, setExitChoice] = useState<ExitChoice>('cancel')
+  // полное закрытие возможно только в нативной Android TV обёртке
+  const [exitSupported] = useState(() => canExitNativeApp())
   const updateActionRef = useRef<(() => void) | null>(null)
   const digitsRef = useRef('')
   const digitTimerRef = useRef<number | undefined>(undefined)
@@ -201,6 +207,18 @@ function TvStage({
     fullscreenRef.current = !fullscreenRef.current
   }, [])
 
+  // закрытие приложения: окно подтверждения всегда открывается с «Отмены»
+  const openExit = useCallback(() => {
+    setPanel('none')
+    setExitChoice('cancel')
+    setExitOpen(true)
+  }, [setPanel])
+  const closeExit = useCallback(() => setExitOpen(false), [])
+  const confirmExit = useCallback(() => {
+    setExitOpen(false)
+    exitNativeApp()
+  }, [])
+
   // глобальный разбор кнопок: зависит только от того, какая панель открыта.
   // Панели экспортируют свои шаги (handleKey) — общий обработчик лишь решает,
   // кому передать клавишу, и перехватывает «назад».
@@ -237,7 +255,7 @@ function TvStage({
 
   useEffect(() => {
     const onKeyUp = (e: KeyboardEvent) => {
-      if (pairingOpen || updateOpen) return
+      if (pairingOpen || updateOpen || exitOpen) return
       const key = tvKey(e)
       if (key !== 'up' && key !== 'down') return
       // Новый APK помечает настоящий keyup флагом zalaRelease; старый шлёт
@@ -261,6 +279,22 @@ function TvStage({
         if (!e.repeat && (k === 'back' || k === 'ok' || k === 'playpause')) {
           if (k !== 'back' && updateActionRef.current) updateActionRef.current()
           else setUpdateOpen(false)
+        }
+        return
+      }
+
+      // подтверждение выхода: ←→ переключают выбор, OK подтверждает, «назад» отменяет
+      if (exitOpen) {
+        e.preventDefault()
+        if (e.repeat) return
+        const k = tvKey(e)
+        if (k === 'left' || k === 'right') {
+          setExitChoice((c) => (c === 'cancel' ? 'exit' : 'cancel'))
+        } else if (k === 'back') {
+          closeExit()
+        } else if (k === 'ok' || k === 'playpause') {
+          if (exitChoice === 'exit') confirmExit()
+          else closeExit()
         }
         return
       }
@@ -333,7 +367,7 @@ function TvStage({
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onKeyUp)
     }
-  }, [panel, pairingOpen, updateOpen, closePanel, setPanel, showInfo, commitDigits, cancelDigits])
+  }, [panel, pairingOpen, updateOpen, exitOpen, exitChoice, closeExit, confirmExit, closePanel, setPanel, showInfo, commitDigits, cancelDigits])
 
   // подсказка внизу: какие кнопки работают в текущей зоне
   const hint = panel === 'none' ? t('hintVideo')
@@ -394,11 +428,13 @@ function TvStage({
             onToggleFullscreen={toggleFullscreen}
             onOpenPairing={() => { setPanel('none'); setPairingOpen(true) }}
             onOpenUpdate={() => { setPanel('none'); setUpdateOpen(true) }}
+            onExitApp={exitSupported ? openExit : undefined}
           />
         )}
 
         <PairingPanel open={pairingOpen} onClose={() => setPairingOpen(false)} />
         <UpdatePanel open={updateOpen} onClose={() => setUpdateOpen(false)} actionRef={updateActionRef} />
+        <ExitConfirm open={exitOpen} choice={exitChoice} onCancel={closeExit} onConfirm={confirmExit} />
 
         {numberInput && (
           <div className="pointer-events-none absolute left-1/2 top-[12%] z-40 -translate-x-1/2 rounded-[0.55em] bg-black/80 px-[0.8em] py-[0.35em] font-mono text-[2.2em] leading-none tabular-nums text-white shadow-lg backdrop-blur-sm">
@@ -425,7 +461,7 @@ function TvStage({
       </>
     )
   }, [channel, now, panel, programmes, restOfDay, infoUntil, infoClosing, focusResetKey, hint, numberInput,
-      pairingOpen, updateOpen, selectChannel, closePanel, openChannels, openProgramme, openMenu, toggleFullscreen, setPanel, setTimeshift])
+      pairingOpen, updateOpen, exitOpen, exitChoice, exitSupported, selectChannel, closePanel, openChannels, openProgramme, openMenu, openExit, closeExit, confirmExit, toggleFullscreen, setPanel, setTimeshift])
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-black">

@@ -5,6 +5,8 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.View;
@@ -154,6 +156,26 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void installUpdate(String url) {
             if (updateManager != null) updateManager.installUpdate(url);
+        }
+
+        /** Полное закрытие приложения: остановить сервисы и завершить процесс. */
+        @JavascriptInterface
+        public void exitApp() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (discovery != null) discovery.stop();
+                    if (controlServer != null) controlServer.stop();
+                    if (updateManager != null) updateManager.destroy();
+                    finishAndRemoveTask();
+                    // небольшая пауза, чтобы Activity успела штатно завершиться,
+                    // затем гарантированно убиваем процесс (приложение полностью закрыто)
+                    new Handler(Looper.getMainLooper()).postDelayed(new Runnable() {
+                        @Override public void run() {
+                            android.os.Process.killProcess(android.os.Process.myPid());
+                        }
+                    }, 250);
+                }
+            });
         }
     }
 

@@ -12,13 +12,21 @@ interface Props {
   onToggleFullscreen(): void
   onOpenPairing?(): void
   onOpenUpdate?(): void
+  /** полное закрытие приложения (только в нативной обёртке Android TV) */
+  onExitApp?(): void
+}
+
+interface MenuItem {
+  id: string
+  label: string
+  run(): void
 }
 
 /**
  * Меню телевизионного режима: страница программы, язык, тема, полный экран,
- * проверка пульта, обычный интерфейс. Пункты листаются ↑↓, OK выбирает.
+ * проверка пульта, обычный интерфейс, закрытие приложения. Пункты листаются ↑↓, OK выбирает.
  */
-export function TvMenu({ open, apiRef, fullscreen = false, onToggleFullscreen, onOpenPairing = () => {}, onOpenUpdate = () => {} }: Props) {
+export function TvMenu({ open, apiRef, fullscreen = false, onToggleFullscreen, onOpenPairing = () => {}, onOpenUpdate = () => {}, onExitApp }: Props) {
   const t = useT()
   const lang = useLang((s) => s.lang)
   const setLang = useLang((s) => s.setLang)
@@ -32,7 +40,7 @@ export function TvMenu({ open, apiRef, fullscreen = false, onToggleFullscreen, o
   const indexRef = useRef(index)
   indexRef.current = index
 
-  const items = [
+  const items: MenuItem[] = [
     { id: 'epg', label: t('schedule'), run: () => { window.location.hash = '#/epg' } },
     {
       id: 'lang',
@@ -45,9 +53,10 @@ export function TvMenu({ open, apiRef, fullscreen = false, onToggleFullscreen, o
     { id: 'update', label: t('updateMenu'), run: onOpenUpdate },
     { id: 'probe', label: t('remoteTest'), run: () => { window.location.hash = '#/tv-probe' } },
     { id: 'desktop', label: t('desktopUi'), run: () => { setTvMode('desktop'); window.location.hash = '#/player' } },
-  ] as const
+  ]
+  if (onExitApp) items.push({ id: 'exit', label: t('exitApp'), run: onExitApp })
 
-  const itemsRef = useRef<typeof items>(items)
+  const itemsRef = useRef<MenuItem[]>(items)
   itemsRef.current = items
 
   // повторное открытие снова с первого пункта
