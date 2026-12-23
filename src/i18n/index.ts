@@ -137,6 +137,7 @@ const ru = {
   probeTitle: 'Проверка пульта и экрана',
   probeKeys: 'Нажимайте кнопки пульта — их коды появятся здесь',
   probeFocus: 'Фокус в странице',
+  probeExitHint: 'Удерживайте «назад» 3 секунды — вернуться к просмотру',
 }
 
 export const messages = {
@@ -243,6 +244,7 @@ export const messages = {
     probeTitle: 'Remote & screen test',
     probeKeys: 'Press remote buttons — their codes appear here',
     probeFocus: 'Page focus',
+    probeExitHint: 'Hold «back» for 3 seconds to return to player',
   } satisfies typeof ru,
   be: {
     tv: 'Тэлебачанне',
@@ -346,6 +348,7 @@ export const messages = {
     probeTitle: 'Праверка пульта і экрана',
     probeKeys: 'Націскайце кнопкі пульта — іх коды з’явяцца тут',
     probeFocus: 'Фокус на старонцы',
+    probeExitHint: 'Утрымлівайце «назад» 3 секунды — вярнуцца да прагляду',
   } satisfies typeof ru,
 }
 

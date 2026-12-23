@@ -31,6 +31,13 @@ export function TvProbe({ navigate }: { navigate: (r: Route) => void }) {
 
   useEffect(() => {
     let nextId = 1
+    let exitTimer: number | null = null
+    const clearExitTimer = () => {
+      if (exitTimer !== null) {
+        window.clearTimeout(exitTimer)
+        exitTimer = null
+      }
+    }
     const push = (event: Omit<LoggedEvent, 'id'>) =>
       setEvents((prev) => [...prev.slice(-(KEPT_EVENTS - 1)), { ...event, id: nextId++ }])
 
@@ -38,20 +45,37 @@ export function TvProbe({ navigate }: { navigate: (r: Route) => void }) {
       // страница не должна прокручиваться, а «OK» — нажимать ссылки
       e.preventDefault()
       push({ key: e.key, code: e.code, keyCode: String(e.keyCode), repeat: e.repeat, remote: tvKey(e) })
+      // «назад» удерживают 3 секунды, чтобы выйти в плеер (обычное нажатие — только диагностика)
+      if (e.key === 'Escape' && !e.repeat) {
+        clearExitTimer()
+        exitTimer = window.setTimeout(() => {
+          exitTimer = null
+          navigate('player')
+        }, 3000)
+      }
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        clearExitTimer()
+      }
     }
     const onClick = (e: MouseEvent) =>
       push({ key: `click ${Math.round(e.clientX)},${Math.round(e.clientY)}`, code: '', keyCode: '', repeat: false, remote: null })
     const onFocus = () => setFocus(describeActiveElement())
 
     window.addEventListener('keydown', onKey)
+    window.addEventListener('keyup', onKeyUp)
     window.addEventListener('click', onClick)
     document.addEventListener('focusin', onFocus)
     return () => {
+      clearExitTimer()
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('click', onClick)
       document.removeEventListener('focusin', onFocus)
     }
-  }, [])
+  }, [navigate])
 
   // размеры заданы в долях экрана, а не в rem: страницу читают с фотографии
   const text = { fontSize: 'clamp(13px, 2.6vh, 44px)', lineHeight: 1.4 }
@@ -60,6 +84,7 @@ export function TvProbe({ navigate }: { navigate: (r: Route) => void }) {
   return (
     <div className="fixed inset-0 overflow-auto bg-[#0c0f13] p-[4vh] text-white" style={text}>
       <h1 className="mb-[0.6em] text-[1.5em] font-bold">{t('probeTitle')}</h1>
+      <p className="mb-[1em] opacity-80">{t('probeExitHint')}</p>
 
       <div className="mb-[1em] flex flex-wrap gap-[0.6em]">
         {mode !== 'tv' && (
