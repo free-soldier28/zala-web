@@ -54,6 +54,18 @@ describe('TvProbe — диагностическая страница', () => {
     expect(navigate).toHaveBeenCalledWith('player')
   })
 
+  it('на телевизоре не показывает кнопку обычного интерфейса', () => {
+    const w = window as unknown as { ZalaNative?: unknown }
+    Object.defineProperty(window, 'ZalaNative', { value: {}, configurable: true, writable: true })
+    try {
+      render(<TvProbe navigate={navigate} />)
+      expect(screen.queryByText('Обычный интерфейс')).toBeNull()
+      expect(screen.getByText('Вернуться к просмотру')).toBeTruthy()
+    } finally {
+      delete w.ZalaNative
+    }
+  })
+
   it('в режиме tv кнопка включения ТВ-интерфейса скрыта, в desktop — наоборот', () => {
     useTvMode.setState({ mode: 'tv' })
     const { rerender } = render(<TvProbe navigate={navigate} />)

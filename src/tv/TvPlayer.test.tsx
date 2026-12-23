@@ -681,7 +681,7 @@ describe('TvPlayer', () => {
     const bridge = installNativeBridge({ exitApp: vi.fn() })
     render(<TvPlayer />)
 
-    const openExit = () => openMenuAction(8)
+    const openExit = () => openMenuAction(7)
     openExit()
     expect(screen.getByRole('dialog', { name: 'Закрыть приложение?' })).toBeTruthy()
     expect(screen.getByText('Трансляция остановится.', { exact: false })).toBeTruthy()
@@ -716,17 +716,17 @@ describe('TvPlayer', () => {
     const bridge = installNativeBridge({ exitApp: vi.fn() })
     render(<TvPlayer />)
 
-    openMenuAction(8)
+    openMenuAction(7)
     fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
     expect(screen.queryByRole('dialog', { name: 'Закрыть приложение?' })).toBeNull()
     expect(bridge.exitApp).not.toHaveBeenCalled()
 
-    openMenuAction(8)
+    openMenuAction(7)
     keyDown({ key: 'ArrowRight' })
     keyDown({ key: ' ' })
     expect(bridge.exitApp).toHaveBeenCalledTimes(1)
 
-    openMenuAction(8)
+    openMenuAction(7)
     fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }))
     expect(bridge.exitApp).toHaveBeenCalledTimes(2)
   })

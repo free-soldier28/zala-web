@@ -1,29 +1,43 @@
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
+import { isNativeHost } from '../remote/native'
 
 /**
  * Какой интерфейс показывать: обычный (мышь, сенсор) или телевизионный
  * (управление с пульта). По умолчанию телевизор распознаётся автоматически,
- * ручной выбор запоминается.
+ * ручной выбор запоминается. На телевизоре обычный интерфейс недоступен:
+ * с пульта из него нельзя вернуться.
  */
 export type TvMode = 'auto' | 'tv' | 'desktop'
 
 const LS_KEY = 'zala-web.tv'
 
+/** Браузеры и прошивки, которые пишут «телевизор» прямо в подписи. */
+const TV_UA =
+  /smart-?tv|android ?tv|bravia|netcast|web0s|tizen|hbbtv|crkey|fire ?tv|aft[a-z]\b|shield|mi ?box|tv bro|puffin|vidaa|viera|roku/i
+
 function load(): TvMode {
   try {
     const saved = localStorage.getItem(LS_KEY)
-    return saved === 'tv' || saved === 'desktop' ? saved : 'auto'
+    if (saved === 'tv') return 'tv'
+    if (saved === 'desktop' && !isTvDevice()) return 'desktop'
   } catch {
-    return 'auto'
+    /* приватный режим */
   }
+  return isTvDevice() ? 'tv' : 'auto'
+}
+
+/** Телевизор определяется по нативной обёртке или подписи ТВ-браузера. */
+export function isTvDevice(): boolean {
+  return isNativeHost() || TV_UA.test(readDeviceSignals().userAgent)
 }
 
 export const useTvMode = create<{ mode: TvMode; setMode(mode: TvMode): void }>((set) => ({
   mode: load(),
   setMode: (mode) => {
-    try { localStorage.setItem(LS_KEY, mode) } catch { /* приватный режим */ }
-    set({ mode })
+    const next = mode === 'desktop' && isTvDevice() ? 'tv' : mode
+    try { localStorage.setItem(LS_KEY, next) } catch { /* приватный режим */ }
+    set({ mode: next })
   },
 }))
 
@@ -37,10 +51,6 @@ export interface DeviceSignals {
   width: number
   height: number
 }
-
-/** Браузеры и прошивки, которые пишут «телевизор» прямо в подписи. */
-const TV_UA =
-  /smart-?tv|android ?tv|bravia|netcast|web0s|tizen|hbbtv|crkey|fire ?tv|aft[a-z]\b|shield|mi ?box|tv bro|puffin|vidaa|viera|roku/i
 
 /** Похоже ли устройство на телевизор. */
 export function looksLikeTv(s: DeviceSignals): boolean {
@@ -77,7 +87,7 @@ export function useTvEnabled(): boolean {
     return () => window.removeEventListener('resize', check)
   }, [mode])
 
-  const enabled = mode === 'tv' || (mode === 'auto' && device)
+  const enabled = isTvDevice() || mode === 'tv' || (mode === 'auto' && device)
 
   useEffect(() => {
     document.documentElement.classList.toggle('tv', enabled)

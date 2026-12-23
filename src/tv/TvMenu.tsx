@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { LANGS, useLang, useT } from '../i18n'
 import { useTheme } from '../store/theme'
-import { useTvMode } from './mode'
+import { isTvDevice, useTvMode } from './mode'
 
 interface Props {
   open: boolean
@@ -24,7 +24,8 @@ interface MenuItem {
 
 /**
  * Меню телевизионного режима: страница программы, язык, тема, полный экран,
- * проверка пульта, обычный интерфейс, закрытие приложения. Пункты листаются ↑↓, OK выбирает.
+ * проверка пульта, закрытие приложения. На компьютере также доступен обычный
+ * интерфейс. Пункты листаются ↑↓, OK выбирает.
  */
 export function TvMenu({ open, apiRef, fullscreen = false, onToggleFullscreen, onOpenPairing = () => {}, onOpenUpdate = () => {}, onExitApp }: Props) {
   const t = useT()
@@ -52,8 +53,11 @@ export function TvMenu({ open, apiRef, fullscreen = false, onToggleFullscreen, o
     { id: 'pairing', label: t('pairWithHa'), run: onOpenPairing },
     { id: 'update', label: t('updateMenu'), run: onOpenUpdate },
     { id: 'probe', label: t('remoteTest'), run: () => { window.location.hash = '#/tv-probe' } },
-    { id: 'desktop', label: t('desktopUi'), run: () => { setTvMode('desktop'); window.location.hash = '#/player' } },
   ]
+  // на телевизоре обычный интерфейс не предлагаем: вернуться с пульта нельзя
+  if (!isTvDevice()) {
+    items.push({ id: 'desktop', label: t('desktopUi'), run: () => { setTvMode('desktop'); window.location.hash = '#/player' } })
+  }
   if (onExitApp) items.push({ id: 'exit', label: t('exitApp'), run: onExitApp })
 
   const itemsRef = useRef<MenuItem[]>(items)

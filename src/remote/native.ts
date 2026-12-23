@@ -38,6 +38,13 @@ export function getNativeUpdater(): NativeUpdaterBridge | null {
   return bridge as NativeUpdaterBridge
 }
 
+/** Страница открыта в Android TV обёртке (JS-мост ZalaNative присутствует). */
+export function isNativeHost(): boolean {
+  if (typeof window === 'undefined') return false
+  const b = (window as unknown as { ZalaNative?: unknown }).ZalaNative
+  return Boolean(b && typeof b === 'object')
+}
+
 /** Доступно ли полное закрытие приложения (только в Android TV обёртке). */
 export function canExitNativeApp(): boolean {
   return getNativeExit() !== null

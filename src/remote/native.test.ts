@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { bindNativeCommandHandler, canExitNativeApp, exitNativeApp, generatePairingCode, getNativeBridge } from './native'
+import { bindNativeCommandHandler, canExitNativeApp, exitNativeApp, generatePairingCode, getNativeBridge, isNativeHost } from './native'
 
 const w = window as unknown as { ZalaNative?: unknown; __zalaRemoteCommand?: (cmd: unknown) => void }
 
@@ -34,6 +34,12 @@ describe('native — JS-мост Android TV обёртки', () => {
     }
     w.ZalaNative = bridge
     expect(getNativeBridge()).toBe(bridge)
+  })
+
+  it('isNativeHost определяет наличие ZalaNative', () => {
+    expect(isNativeHost()).toBe(false)
+    w.ZalaNative = {}
+    expect(isNativeHost()).toBe(true)
   })
 
   it('canExitNativeApp / exitNativeApp вызывают exitApp из моста', () => {

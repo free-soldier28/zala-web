@@ -188,3 +188,61 @@ describe('useTvEnabled — включён ли телевизионный инт
     expect(spy).toHaveBeenCalledWith('zala-web.tv', 'tv')
   })
 })
+
+describe('isTvDevice — блокировка обычного интерфейса на телевизоре', () => {
+  const nativeWindow = window as unknown as { ZalaNative?: unknown }
+
+  beforeEach(() => {
+    localStorage.clear()
+    delete nativeWindow.ZalaNative
+  })
+
+  afterEach(() => {
+    delete nativeWindow.ZalaNative
+    vi.restoreAllMocks()
+    vi.resetModules()
+  })
+
+  it('нативная обёртка включает ТВ-режим и игнорирует сохранённый desktop', async () => {
+    localStorage.setItem('zala-web.tv', 'desktop')
+    Object.defineProperty(window, 'ZalaNative', { value: {}, configurable: true, writable: true })
+    vi.resetModules()
+    const { isTvDevice, useTvMode } = await import('./mode')
+
+    expect(isTvDevice()).toBe(true)
+    expect(useTvMode.getState().mode).toBe('tv')
+
+    useTvMode.getState().setMode('desktop')
+    expect(useTvMode.getState().mode).toBe('tv')
+    expect(localStorage.getItem('zala-web.tv')).toBe('tv')
+  })
+
+  it('ТВ-браузер по User-Agent тоже не получает desktop', async () => {
+    const original = Object.getOwnPropertyDescriptor(navigator, 'userAgent')
+    Object.defineProperty(navigator, 'userAgent', {
+      value: 'Mozilla/5.0 (Linux; Android 11; AndroidTV) Chrome/120',
+      configurable: true,
+    })
+    try {
+      localStorage.setItem('zala-web.tv', 'desktop')
+      vi.resetModules()
+      const { isTvDevice, useTvMode } = await import('./mode')
+      expect(isTvDevice()).toBe(true)
+      expect(useTvMode.getState().mode).toBe('tv')
+    } finally {
+      if (original) Object.defineProperty(navigator, 'userAgent', original)
+      else delete (navigator as unknown as { userAgent?: string }).userAgent
+    }
+  })
+
+  it('useTvEnabled остаётся включённым на нативной обёртке даже при режиме desktop', async () => {
+    Object.defineProperty(window, 'ZalaNative', { value: {}, configurable: true, writable: true })
+    vi.resetModules()
+    const { useTvEnabled, useTvMode } = await import('./mode')
+    useTvMode.setState({ mode: 'desktop' })
+
+    const { result } = renderHook(() => useTvEnabled())
+    expect(result.current).toBe(true)
+    expect(document.documentElement.classList.contains('tv')).toBe(true)
+  })
+})

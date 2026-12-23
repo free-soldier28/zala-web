@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Route } from '../layouts/MainLayout'
 import { useT } from '../i18n'
 import { tvKey, type TvKey } from './keys'
-import { useTvMode } from './mode'
+import { isTvDevice, useTvMode } from './mode'
 import { describeActiveElement, readProbeInfo, type ProbeRow } from './probe'
 
 const KEPT_EVENTS = 8
@@ -95,7 +95,7 @@ export function TvProbe({ navigate }: { navigate: (r: Route) => void }) {
             {t('enableTvUi')}
           </button>
         )}
-        {mode !== 'desktop' && (
+        {!isTvDevice() && mode !== 'desktop' && (
           <button
             onClick={() => { setMode('desktop'); navigate('player') }}
             className="rounded-[0.4em] bg-white/15 px-[1em] py-[0.4em] font-semibold"

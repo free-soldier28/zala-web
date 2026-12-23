@@ -79,6 +79,16 @@ describe('TvMenu — пункты сопряжения и обновления',
   it('показывает «Закрыть приложение» в нативной обёртке', () => {
     expect(renderStatic({ onExitApp() {} })).toContain('Закрыть приложение')
   })
+
+  it('на телевизоре не показывает пункт «Обычный интерфейс»', () => {
+    const w = window as unknown as { ZalaNative?: unknown }
+    Object.defineProperty(window, 'ZalaNative', { value: {}, configurable: true, writable: true })
+    try {
+      expect(renderStatic()).not.toContain('Обычный интерфейс')
+    } finally {
+      delete w.ZalaNative
+    }
+  })
 })
 
 describe('TvMenu — навигация и действия', () => {
