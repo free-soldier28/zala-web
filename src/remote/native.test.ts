@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { bindNativeCommandHandler, generatePairingCode, getNativeBridge } from './native'
+import { bindNativeCommandHandler, canExitNativeApp, exitNativeApp, generatePairingCode, getNativeBridge } from './native'
 
 const w = window as unknown as { ZalaNative?: unknown; __zalaRemoteCommand?: (cmd: unknown) => void }
 
@@ -34,6 +34,20 @@ describe('native — JS-мост Android TV обёртки', () => {
     }
     w.ZalaNative = bridge
     expect(getNativeBridge()).toBe(bridge)
+  })
+
+  it('canExitNativeApp / exitNativeApp вызывают exitApp из моста', () => {
+    expect(canExitNativeApp()).toBe(false)
+    expect(exitNativeApp()).toBe(false)
+
+    w.ZalaNative = { exitApp: 'not-a-function' }
+    expect(canExitNativeApp()).toBe(false)
+
+    const exitApp = vi.fn()
+    w.ZalaNative = { exitApp }
+    expect(canExitNativeApp()).toBe(true)
+    expect(exitNativeApp()).toBe(true)
+    expect(exitApp).toHaveBeenCalledTimes(1)
   })
 
   it('bindNativeCommandHandler регистрирует и снимает обработчик', () => {
