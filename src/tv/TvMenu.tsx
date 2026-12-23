@@ -27,6 +27,10 @@ export function TvMenu({ open, apiRef, fullscreen = false, onToggleFullscreen, o
   const setTvMode = useTvMode((s) => s.setMode)
   const [index, setIndex] = useState(0)
   const rootRef = useRef<HTMLDivElement>(null)
+  // актуальный индекс для handleKey: нажатие должно видеть свежие label/run
+  // (язык/тема), а не замыкание на момент открытия меню
+  const indexRef = useRef(index)
+  indexRef.current = index
 
   const items = [
     { id: 'epg', label: t('schedule'), run: () => { window.location.hash = '#/epg' } },
@@ -43,6 +47,9 @@ export function TvMenu({ open, apiRef, fullscreen = false, onToggleFullscreen, o
     { id: 'desktop', label: t('desktopUi'), run: () => { setTvMode('desktop'); window.location.hash = '#/player' } },
   ] as const
 
+  const itemsRef = useRef<typeof items>(items)
+  itemsRef.current = items
+
   // повторное открытие снова с первого пункта
   useEffect(() => {
     if (open) setIndex(0)
@@ -54,27 +61,26 @@ export function TvMenu({ open, apiRef, fullscreen = false, onToggleFullscreen, o
     rootRef.current?.children[index]?.scrollIntoView?.({ block: 'nearest' })
   }, [index, open])
 
+  // Клавиши меню разбирает общий обработчик TvPlayer (он же ведёт автоповтор
+  // ↑↓ и навигацию по панелям) и вызывает apiRef.current.handleKey. Свой
+  // window-listener здесь НЕ вешаем — иначе одно нажатие ↑↓ шагало бы на два
+  // пункта (половина меню недоступна), а OK срабатывал бы дважды (язык/тема
+  // перескакивали бы через состояние).
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowUp') { e.preventDefault(); setIndex((i) => (i + items.length - 1) % items.length) }
-      else if (e.key === 'ArrowDown') { e.preventDefault(); setIndex((i) => (i + 1) % items.length) }
-      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); items[index].run() }
-    }
     apiRef.current = {
       handleKey: (key: string) => {
-        if (key === 'ArrowUp') { setIndex((i) => (i + items.length - 1) % items.length); return true }
-        if (key === 'ArrowDown') { setIndex((i) => (i + 1) % items.length); return true }
-        if (key === 'Enter' || key === ' ') { items[index].run(); return true }
+        const count = itemsRef.current.length
+        if (key === 'ArrowUp') { setIndex((i) => (i + count - 1) % count); return true }
+        if (key === 'ArrowDown') { setIndex((i) => (i + 1) % count); return true }
+        if (key === 'Enter' || key === ' ') { itemsRef.current[indexRef.current]?.run(); return true }
         return false
       },
     }
-    window.addEventListener('keydown', onKey)
     return () => {
-      window.removeEventListener('keydown', onKey)
       apiRef.current = null
     }
-  }, [open, index]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, apiRef])
 
   if (!open) return null
 
