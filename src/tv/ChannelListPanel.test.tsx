@@ -1,0 +1,325 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ChannelListPanel, ChannelPreview } from './ChannelListPanel'
+import { useChannels } from '../store/channels'
+import { useFavorites } from '../store/favorites'
+import { useLang } from '../i18n'
+import type { Channel, Programme } from '../api'
+
+const ch1: Channel = {
+  id: 'ch1', number: 1, name: 'Первый канал', category: 'Общедоступный', subjects: ['Общедоступный', 'Кино'],
+  genre: 'Общие', hd: true, colorSeed: '1', streamUrl: 'u1',
+}
+const ch2: Channel = {
+  id: 'ch2', number: 2, name: 'Второй канал', category: 'Кино', subjects: ['Кино'],
+  genre: 'Кино', hd: false, colorSeed: '2', streamUrl: 'u2',
+}
+const ch3: Channel = {
+  id: 'ch3', number: 3, name: 'Взрослый канал', category: 'Кино', subjects: ['Кино'],
+  genre: 'Кино', hd: false, colorSeed: '3', streamUrl: 'u3', adult: true,
+}
+const ch4: Channel = {
+  id: 'ch4', number: 4, name: 'Спорт канал', category: 'Спорт', subjects: ['Спорт'],
+  genre: 'Спорт', hd: true, colorSeed: '4', streamUrl: 'u4',
+}
+
+const allChannels = [ch1, ch2, ch3, ch4]
+const categories = ['Все', 'Избранное', 'HD', 'Кино', 'Спорт']
+
+type Handle = { handleKey(key: string): boolean }
+
+function setup(extra: { currentId?: string | null; focusResetKey?: number; open?: boolean; channels?: Channel[]; categories?: string[] } = {}) {
+  const apiRef: { current: Handle | null } = { current: null }
+  const onSelect = vi.fn()
+  const props = {
+    open: extra.open ?? true,
+    apiRef: apiRef as never,
+    onSelect,
+    currentId: extra.currentId ?? null,
+    focusResetKey: extra.focusResetKey ?? 0,
+  }
+  const utils = render(<ChannelListPanel {...props} />)
+  return { apiRef, onSelect, props, ...utils }
+}
+
+const k = (apiRef: { current: Handle | null }, key: string) => { let res = false; act(() => { res = apiRef.current!.handleKey(key) }); return res }
+
+function rowIds(container: HTMLElement): string[] {
+  return [...container.querySelectorAll('[data-row]')].map((el) => el.getAttribute('data-row')!)
+}
+
+describe('ChannelListPanel — панель каналов', () => {
+  beforeEach(() => {
+    useLang.setState({ lang: 'ru' })
+    useChannels.setState({ channels: allChannels, categories })
+    useFavorites.setState({ ids: [] })
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+  })
+
+  it('закрытая панель ничего не рендерит', () => {
+    const { container } = setup({ open: false })
+    expect(container.innerHTML).toBe('')
+  })
+
+  it('показывает категории, каналы без взрослых, номер и HD', () => {
+    const { container } = setup()
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByLabelText('Список каналов')).toBeTruthy()
+    expect(rowIds(container)).toEqual(['ch1', 'ch2', 'ch4'])
+    expect(screen.getByText('Первый канал')).toBeTruthy()
+    expect(container.textContent).toContain('HD')
+    // категории в ленте
+    for (const cat of categories) {
+      expect(container.querySelector(`[data-cat="${cat}"]`)).toBeTruthy()
+    }
+  })
+
+  it('без списка категорий остаётся одна служебная «Все»', () => {
+    useChannels.setState({ categories: [] })
+    const { container } = setup()
+    expect(container.querySelectorAll('[data-cat]').length).toBe(1)
+    expect(container.querySelector('[data-cat="Все"]')).toBeTruthy()
+    expect(rowIds(container)).toEqual(['ch1', 'ch2', 'ch4'])
+  })
+
+  it('фильтрует по HD, избранному, subjects и category', () => {
+    useFavorites.setState({ ids: ['ch2'] })
+    const { container } = setup()
+    const cats = [...container.querySelectorAll('[data-cat]')]
+
+    fireEvent.click(cats[1]) // Избранное
+    expect(rowIds(container)).toEqual(['ch2'])
+
+    fireEvent.click(cats[2]) // HD
+    expect(rowIds(container)).toEqual(['ch1', 'ch4'])
+
+    fireEvent.click(cats[3]) // Кино
+    expect(rowIds(container)).toEqual(['ch1', 'ch2'])
+
+    fireEvent.click(cats[4]) // Спорт
+    expect(rowIds(container)).toEqual(['ch4'])
+  })
+
+  it('канал без subjects фильтруется по category', () => {
+    const noSubjects = { ...ch2, id: 'ch5', name: 'Без subjects', subjects: undefined }
+    const other = { ...ch2, id: 'ch6', name: 'Другая категория', category: 'Спорт', subjects: undefined }
+    useChannels.setState({ channels: [noSubjects, other], categories })
+    const { container } = setup()
+    fireEvent.click(container.querySelector('[data-cat="Кино"]')!)
+    expect(rowIds(container)).toEqual(['ch5'])
+  })
+
+  it('показывает «Ничего не найдено», если под фильтр ничего не подходит', () => {
+    useChannels.setState({ channels: [ch3] })
+    const { container } = setup()
+    expect(container.querySelectorAll('[data-row]').length).toBe(0)
+    expect(screen.getByText('Ничего не найдено')).toBeTruthy()
+  })
+
+  it('при открытии ставит курсор на текущий канал и сбрасывает его по focusResetKey', () => {
+    const { apiRef, onSelect, rerender, props, container } = setup({ currentId: 'ch4' })
+    // курсор на ch4 — OK выбирает его
+    act(() => { apiRef.current!.handleKey('Enter') })
+    expect(onSelect).toHaveBeenLastCalledWith(ch4)
+    expect(container.querySelector('[data-row="ch4"]')!.className).toContain('ring-1')
+
+    rerender(<ChannelListPanel {...props} currentId="ch2" focusResetKey={1} />)
+    act(() => { apiRef.current!.handleKey('Enter') })
+    expect(onSelect).toHaveBeenLastCalledWith(ch2)
+  })
+
+  it('если текущего канала нет в списке, курсор встаёт на первую строку', () => {
+    const { apiRef, onSelect } = setup({ currentId: 'missing' })
+    act(() => { apiRef.current!.handleKey('Enter') })
+    expect(onSelect).toHaveBeenCalledWith(ch1)
+  })
+
+  it('↑↓ листает каналы с ограничением по краям', () => {
+    const { apiRef, onSelect } = setup()
+    expect(k(apiRef, 'ArrowUp')).toBe(true)
+    act(() => { apiRef.current!.handleKey('Enter') })
+    expect(onSelect).toHaveBeenLastCalledWith(ch1)
+
+    k(apiRef, 'ArrowDown')
+    k(apiRef, 'ArrowDown')
+    k(apiRef, 'ArrowDown') // не выходим за последний
+    k(apiRef, 'ArrowDown')
+    act(() => { apiRef.current!.handleKey(' ') })
+    expect(onSelect).toHaveBeenLastCalledWith(ch4)
+
+    k(apiRef, 'ArrowUp')
+    act(() => { apiRef.current!.handleKey(' ') })
+    expect(onSelect).toHaveBeenLastCalledWith(ch2)
+  })
+
+  it('← открывает категории, ↑↓ листают категории, → возвращает к каналам', () => {
+    useFavorites.setState({ ids: ['ch2'] })
+    const { apiRef, onSelect, container } = setup()
+    expect(k(apiRef, 'ArrowLeft')).toBe(true)
+    expect(container.querySelector('[data-cat="Все"]')!.className).toContain('ring-2')
+
+    k(apiRef, 'ArrowUp') // остаёмся на первой
+    k(apiRef, 'ArrowDown') // Все -> Избранное
+    expect(container.querySelector('[data-cat="Избранное"]')!.className).toContain('ring-2')
+
+    // OK в категориях только возвращает фокус к каналам, без выбора
+    expect(k(apiRef, 'Enter')).toBe(true)
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(container.querySelector('[data-row="ch2"]')!.className).toContain('ring-1')
+
+    // снова категории: ↑↓ до последней, ArrowRight возвращает к каналам
+    k(apiRef, 'ArrowLeft')
+    k(apiRef, 'ArrowDown')
+    k(apiRef, 'ArrowDown')
+    k(apiRef, 'ArrowDown') // последняя категория
+    expect(container.querySelector('[data-cat="Спорт"]')!.className).toContain('ring-2')
+    expect(k(apiRef, 'ArrowRight')).toBe(true)
+    expect(container.querySelector('[data-row="ch4"]')!.className).toContain('ring-1')
+
+    k(apiRef, 'ArrowLeft')
+    expect(k(apiRef, ' ')).toBe(true)
+    expect(container.querySelector('[data-row="ch4"]')!.className).toContain('ring-1')
+  })
+
+  it('возвращает false для необработанных клавиш в обеих зонах', () => {
+    const { apiRef } = setup()
+    expect(apiRef.current!.handleKey('Escape')).toBe(false)
+    k(apiRef, 'ArrowLeft')
+    expect(apiRef.current!.handleKey('Escape')).toBe(false)
+  })
+
+  it('OK на пустом списке не вызывает onSelect', () => {
+    useChannels.setState({ channels: [ch3] })
+    const { apiRef, onSelect } = setup()
+    expect(k(apiRef, 'Enter')).toBe(true)
+    expect(onSelect).not.toHaveBeenCalled()
+  })
+
+  it('клик по строке выбирает канал и возвращает фокус к каналам', () => {
+    const { onSelect, container } = setup()
+    fireEvent.click(container.querySelector('[data-row="ch2"]')!)
+    expect(onSelect).toHaveBeenCalledWith(ch2)
+    expect(container.querySelector('[data-row="ch2"]')!.className).toContain('ring-1')
+  })
+
+  it('клик по категории сбрасывает строку на первую и переводит фокус к каналам', () => {
+    const { apiRef, onSelect, container } = setup()
+    k(apiRef, 'ArrowDown')
+    fireEvent.click(container.querySelector('[data-cat="Кино"]')!)
+    act(() => { apiRef.current!.handleKey('Enter') })
+    expect(onSelect).toHaveBeenLastCalledWith(ch1)
+  })
+
+  it('перехватывает preventDefault для стрелок, Enter и пробела, пока панель открыта', () => {
+    const { unmount } = setup()
+    for (const key of ['ArrowDown', 'Enter', ' ']) {
+      const e = new KeyboardEvent('keydown', { key, cancelable: true })
+      window.dispatchEvent(e)
+      expect(e.defaultPrevented).toBe(true)
+    }
+    const other = new KeyboardEvent('keydown', { key: 'a', cancelable: true })
+    window.dispatchEvent(other)
+    expect(other.defaultPrevented).toBe(false)
+
+    unmount()
+    const after = new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true })
+    window.dispatchEvent(after)
+    expect(after.defaultPrevented).toBe(false)
+  })
+
+  it('снимает handle при размонтировании и прокручивает активные строку и категорию', () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const { apiRef, unmount } = setup()
+    expect(scroll).toHaveBeenCalled()
+    expect(apiRef.current).not.toBeNull()
+    unmount()
+    expect(apiRef.current).toBeNull()
+  })
+
+  it('запускает бегущую строку у выбранного длинного названия и останавливает при уходе фокуса', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { value: 100, configurable: true })
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 400, height: 20, top: 0, left: 0, right: 400, bottom: 20, x: 0, y: 0, toJSON() {},
+    } as DOMRect)
+    let roCb: (() => void) | null = null
+    const OriginalRO = globalThis.ResizeObserver
+    globalThis.ResizeObserver = class {
+      constructor(cb: () => void) { roCb = cb }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver
+
+    try {
+      const { container } = setup()
+      await waitFor(() => {
+        expect(container.querySelector('.tv-marquee')).toBeTruthy()
+      })
+      const marquee = container.querySelector('.tv-marquee') as HTMLElement
+      expect(marquee.style.getPropertyValue('--marquee-shift')).toBe('-435.2px')
+      expect(marquee.querySelectorAll('span').length).toBe(2)
+      expect(roCb).toBeTruthy()
+
+      // повторное измерение по ResizeObserver: короткий текст отключает анимацию
+      rect.mockReturnValue({
+        width: 90, height: 20, top: 0, left: 0, right: 90, bottom: 20, x: 0, y: 0, toJSON() {},
+      } as DOMRect)
+      act(() => { roCb!() })
+      expect(container.querySelector('.tv-marquee')).toBeNull()
+
+      // соседняя строка без фокуса обрезается многоточием, а не бежит
+      expect(container.querySelector('.truncate')).toBeTruthy()
+    } finally {
+      globalThis.ResizeObserver = OriginalRO
+      delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth
+    }
+  })
+
+  it('без ResizeObserver измеряет текст один раз', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { value: 100, configurable: true })
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 400, height: 20, top: 0, left: 0, right: 400, bottom: 20, x: 0, y: 0, toJSON() {},
+    } as DOMRect)
+    const OriginalRO = globalThis.ResizeObserver
+    // @ts-expect-error проверяем ветку без ResizeObserver
+    globalThis.ResizeObserver = undefined
+    try {
+      const { container } = setup()
+      await waitFor(() => expect(container.querySelector('.tv-marquee')).toBeTruthy())
+    } finally {
+      globalThis.ResizeObserver = OriginalRO
+      delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth
+    }
+  })
+})
+
+describe('ChannelPreview — превью выбранного канала', () => {
+  const now: Programme = {
+    id: 'p1', channelId: 'ch1', title: 'Новости', genre: 'Новости',
+    start: 1_700_000_000_000, stop: 1_700_003_600_000,
+    description: 'Свежие новости дня',
+  }
+
+  it('показывает канал, номер, категорию, передачу и описание', () => {
+    const { container } = render(<ChannelPreview channel={ch1} now={now} />)
+    expect(container.textContent).toContain('Первый канал')
+    expect(container.textContent).toContain('1 · Общедоступный')
+    expect(container.textContent).toContain('Новости')
+    expect(container.textContent).toContain('Свежие новости дня')
+  })
+
+  it('без программы показывает подпись «Каналы», без описания — не рисует его', () => {
+    const { container, rerender } = render(<ChannelPreview channel={ch2} />)
+    expect(container.textContent).toContain('Каналы')
+
+    rerender(<ChannelPreview channel={ch2} now={{ ...now, description: undefined }} />)
+    expect(container.textContent).toContain('Новости')
+    expect(container.textContent).not.toContain('Свежие новости дня')
+  })
+})

@@ -58,6 +58,13 @@ describe('measureArchiveDepth — глубина архива', () => {
     expect(fetchMock.mock.calls.length).toBe(1)
   })
 
+  it('возвращает 0 при сетевой ошибке', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network down') }))
+    const { measureArchiveDepth } = await loadModule()
+    const depth = await measureArchiveDepth('network-error', URL_STREAM)
+    expect(depth).toBe(0)
+  })
+
   it('различает короткий и длинный архив', async () => {
     stubServer(70 * MINUTE) // ~1 ч 10 мин — как у «Red Lips»
     const { measureArchiveDepth } = await loadModule()

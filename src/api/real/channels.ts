@@ -1,9 +1,11 @@
 import type { Channel } from '../types'
+import { hashString } from '../hash'
 import { MUTED_PALETTE } from '../mock/palette'
 import { apiLang, t } from '../../i18n'
+import { OTT_ORIGIN } from './ott'
 
 /** Публичный OTT API Зала (CORS: *). */
-export const OTT = 'https://fe.svc.ott.zala.by'
+export const OTT = OTT_ORIGIN
 
 /** Публичные пакеты/локации (из открытых M3U-генераторов). */
 export const PACKAGES: Array<{ pkg: string; loc: string }> = [
@@ -27,18 +29,13 @@ export interface OttChannel {
   videoServerProtocol?: string
   isErotic?: string | number
   is_crypted?: string | number
+  isHD?: string | number
   subjects?: string[]
 }
 
 export interface OttChannelsResponse {
   code?: number
   channels_list?: OttChannel[]
-}
-
-function hash(s: string): number {
-  let h = 2166136261
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) }
-  return h >>> 0
 }
 
 function pickUrl(v: string | string[] | undefined): string {
@@ -104,7 +101,7 @@ export function mapOttChannel(c: OttChannel, index: number, subjectNameById?: Ma
   const subjects = Array.isArray(c.subjects)
     ? c.subjects.map((s) => subjectNameById?.get(String(s)) ?? '').filter(Boolean)
     : []
-  const isHd = subjects.includes('HD') || String((c as { isHD?: string | number }).isHD ?? '') === '1' || /HD|FHD|UHD|4K/i.test(name)
+  const isHd = subjects.includes('HD') || String(c.isHD ?? '') === '1' || /HD|FHD|UHD|4K/i.test(name)
   const primary = subjects.find((s) => s !== 'HD') ?? t('general')
 
   return {
@@ -115,7 +112,7 @@ export function mapOttChannel(c: OttChannel, index: number, subjectNameById?: Ma
     subjects,
     genre: primary,
     hd: isHd,
-    colorSeed: MUTED_PALETTE[hash(name) % MUTED_PALETTE.length],
+    colorSeed: MUTED_PALETTE[hashString(name) % MUTED_PALETTE.length],
     streamUrl: streamUrl.replace(/^http:\/\//, 'https://'),
     logoUrl: ottLogoUrl(c.logo),
     source: 'real',

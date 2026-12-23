@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cacheAge, cacheDrop, cacheMigrate, cacheRead, cacheWrite, setCacheEvictor } from './cache'
 
 const NS = 'zala-web.cache.'
@@ -20,6 +20,30 @@ describe('cache — запись и чтение', () => {
     // а бессрочную — отдаёт
     localStorage.setItem(NS + 'any', JSON.stringify({ at: Date.now() - 5000, v: 'y' }))
     expect(cacheRead('any', Infinity)).toBe('y')
+  })
+
+  it('переживает битый JSON и недоступное хранилище', () => {
+    localStorage.setItem(NS + 'broken', '{not json')
+    expect(cacheRead('broken', Infinity)).toBeUndefined()
+    expect(cacheAge('broken')).toBe(Infinity)
+
+    const original = window.localStorage
+    Object.defineProperty(window, 'localStorage', {
+      get() { throw new Error('blocked') },
+      configurable: true,
+    })
+    expect(cacheRead('any', Infinity)).toBeUndefined()
+    expect(cacheAge('any')).toBe(Infinity)
+    expect(cacheMigrate('old', 'new')).toBe(false)
+    expect(() => cacheDrop('any')).not.toThrow()
+    Object.defineProperty(window, 'localStorage', { value: original, configurable: true, writable: true })
+  })
+
+  it('cacheMigrate возвращает false при ошибке записи/удаления', () => {
+    localStorage.setItem(NS + 'old', JSON.stringify({ at: 1, v: 'x' }))
+    const spy = vi.spyOn(localStorage, 'removeItem').mockImplementation(() => { throw new Error('blocked') })
+    expect(cacheMigrate('old', 'new')).toBe(false)
+    spy.mockRestore()
   })
 })
 

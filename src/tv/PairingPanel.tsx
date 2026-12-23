@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useT } from '../i18n'
 import { generatePairingCode, getNativeBridge } from '../remote/native'
+import { TvModal } from './TvModal'
 
 interface Props {
   open: boolean
@@ -47,8 +48,7 @@ export function PairingPanel({ open, onClose }: Props) {
   if (!open) return null
 
   return (
-    <div className="absolute inset-0 z-50 grid place-items-center bg-black/80 p-[2em] backdrop-blur-sm" role="dialog" aria-label={t('pairingTitle')}>
-      <div className="w-full max-w-[26em] rounded-[0.7em] border border-white/15 bg-[#12171e] p-[1.4em] text-center shadow-2xl">
+    <TvModal label={t('pairingTitle')} className="max-w-[26em] rounded-[0.7em] p-[1.4em]">
         <h2 className="text-[1.35em] font-semibold text-white">{t('pairingTitle')}</h2>
         {nativeAvailable ? (
           <>
@@ -69,7 +69,6 @@ export function PairingPanel({ open, onClose }: Props) {
         >
           {t('pairingClose')}
         </button>
-      </div>
-    </div>
+    </TvModal>
   )
 }

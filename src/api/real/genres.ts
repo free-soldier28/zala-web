@@ -1,5 +1,6 @@
 import { cacheMigrate, cacheRead, cacheWrite } from '../cache'
 import { API_LANG, useLang } from '../../i18n'
+import { asText, OTT_ORIGIN } from './ott'
 
 /**
  * Справочник жанров передач: в EPG приходит только id (`genre: "203704074"`),
@@ -9,18 +10,10 @@ import { API_LANG, useLang } from '../../i18n'
 const GENRE_TTL = 7 * 24 * 60 * 60 * 1000
 const GENRE_CACHE = 'genres.v1'
 
-export const OTT_ORIGIN = 'https://fe.svc.ott.zala.by'
-
 // названия жанров зависят от языка — кэш в памяти и в localStorage храним по языку
 let genresCache: { lang: string; promise: Promise<Map<string, string>> } | null = null
 
 type GenreRow = { ProgramGenre_ID?: string; ProgramGenre_name?: unknown; ProgramGenre_externalId?: unknown }
-
-/** В API поле иногда приходит массивом (локализации) — приводим к строке. */
-function asText(v: unknown): string {
-  if (Array.isArray(v)) return v.map(asText).filter(Boolean).join(', ')
-  return typeof v === 'string' ? v.trim() : ''
-}
 
 function parseRows(json: unknown): Map<string, string> {
   const map = new Map<string, string>()

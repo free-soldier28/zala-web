@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } fr
 import type { Channel, Programme } from '../api'
 import { useFavorites } from '../store/favorites'
 import { fmtTime, useT } from '../i18n'
-import { cycleIndex } from './nav'
+import { cycleIndex, fmtHms } from './nav'
+export { fmtHms } from './nav'
 import { timelineFor } from './timeline'
 import { TimelineBar } from './TimelineBar'
 import type { PlayerApi } from '../components/player/VideoPlayer'
@@ -208,10 +209,4 @@ export function ControlBar({ api, apiRef, channel, programmes, onOpenChannels, o
       </div>
     </div>
   )
-}
-
-/** Отставание в формате −0:12:34. */
-export function fmtHms(sec: number): string {
-  const s = Math.max(0, Math.floor(sec))
-  return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }

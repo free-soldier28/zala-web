@@ -1,6 +1,7 @@
 import type { Channel, EpgDay, Programme } from '../types'
 import { OTT, PACKAGES } from './channels'
-import { fetchProgramGenres, OTT_ORIGIN } from './genres'
+import { fetchProgramGenres } from './genres'
+import { asText, OTT_ORIGIN } from './ott'
 import { apiLang, t } from '../../i18n'
 
 /** Поля ответа EPG/get_by_Chnnl (проверено на живом ответе 2026-12-18). */
@@ -40,12 +41,6 @@ function toMs(sec: string | undefined): number {
 
 /** Возрастной рейтинг в EPG зашит в название передачи: «Д/с "…" (12+)». */
 const AGE_IN_TITLE = /\s*\((\d{1,2})\+\)\s*$/
-
-/** Отдельные поля API приходят массивом вместо строки — приводим безопасно. */
-function asText(v: unknown): string {
-  if (Array.isArray(v)) return v.map(asText).filter(Boolean).join(', ')
-  return typeof v === 'string' ? v.trim() : ''
-}
 
 function epgImageUrl(raw: string | undefined): string | undefined {
   const s = (raw ?? '').trim()

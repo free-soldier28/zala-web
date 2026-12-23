@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Channel } from '../api/types'
 import type { PlayerApi } from '../components/player/VideoPlayer'
-import { apiUrl, catalogPayload, eventsUrl, statePayload } from './transport'
+import { apiUrl, authHeaders, catalogPayload, eventsUrl, statePayload } from './transport'
 
 const channel: Channel = {
   id: 'ch1',
@@ -19,6 +19,10 @@ const channel: Channel = {
 describe('transport — протокол клиента управления', () => {
   it('строит URL API и SSE с токеном в query', () => {
     expect(apiUrl('https://control.example.com/', '/api/v1/x')).toBe('https://control.example.com/api/v1/x')
+    expect(authHeaders('abc')).toEqual({
+      Authorization: 'Bearer abc',
+      'Content-Type': 'application/json',
+    })
     const u = new URL(eventsUrl({ url: 'https://control.example.com', token: 'a b+c' }))
     expect(u.pathname).toBe('/api/v1/zala/device/events')
     expect(u.searchParams.get('token')).toBe('a b+c')

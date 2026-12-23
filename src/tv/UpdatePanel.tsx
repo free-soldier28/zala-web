@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { useT } from '../i18n'
 import { getNativeUpdater } from '../remote/native'
 import { normalizeUpdateStatus, parseVersionInfo, type UpdateStatus, type VersionInfo } from '../remote/update'
+import { TvModal } from './TvModal'
 
 interface Props {
   open: boolean
@@ -86,8 +87,7 @@ export function UpdatePanel({ open, onClose, actionRef }: Props) {
   }
 
   return (
-    <div className="absolute inset-0 z-50 grid place-items-center bg-black/80 p-[2em] backdrop-blur-sm" role="dialog" aria-label={t('updateTitle')}>
-      <div className="w-full max-w-[24em] rounded-[0.7em] border border-white/15 bg-[#12171e] p-[1.4em] text-center shadow-2xl">
+    <TvModal label={t('updateTitle')} className="max-w-[24em] rounded-[0.7em] p-[1.4em]">
         <h2 className="text-[1.35em] font-semibold text-white">{t('updateTitle')}</h2>
         {current && (
           <p className="mt-[0.5em] text-[0.9em] text-white/60">
@@ -105,7 +105,6 @@ export function UpdatePanel({ open, onClose, actionRef }: Props) {
         >
           {t('pairingClose')}
         </button>
-      </div>
-    </div>
+    </TvModal>
   )
 }
