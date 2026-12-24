@@ -39,10 +39,17 @@ export function TvPlayer() {
   const { channel, now, programmes, restOfDay, archiveDepth } = useCurrentChannel()
   const setChannel = usePlayer((s) => s.setChannel)
   const channels = useChannelList()
-  const [panel, setPanel] = useState<Panel>('none')
+  const [panel, setPanelState] = useState<Panel>('none')
   const [infoUntil, setInfoUntil] = useState(0)
   const [infoClosing, setInfoClosing] = useState(false)
   const openCount = useRef(0)
+
+  // новый ключ только в момент открытия списка: ререндеры плеера (таймер,
+  // загрузка EPG и т.п.) не должны возвращать курсор на текущий канал
+  const setPanel = useCallback((p: Panel) => {
+    if (p === 'channels') openCount.current += 1
+    setPanelState(p)
+  }, [])
 
   const showInfo = useCallback(() => {
     setInfoClosing(false)
@@ -99,7 +106,7 @@ export function TvPlayer() {
       infoUntil={infoUntil}
       infoClosing={infoClosing}
       /** каждое открытие списка — новый ключ: курсор начинается с текущего канала */
-      focusResetKey={openCount.current++}
+      focusResetKey={openCount.current}
       stepChannel={stepChannel}
       selectChannel={selectChannel}
       channels={channels}

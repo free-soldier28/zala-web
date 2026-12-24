@@ -69,7 +69,7 @@ describe('UpdatePanel — окно обновления APK', () => {
 
   it('без нативного моста сообщает, что обновление доступно только в приложении', () => {
     const { actionRef } = renderPanel()
-    expect(screen.getByText('Обновление APK доступно в Android TV приложении ZALA Web TV.')).toBeTruthy()
+    expect(screen.getByText('Обновление APK доступно в Android TV приложении ZALA TV.')).toBeTruthy()
     expect(actionRef.current).toBeNull()
     expect(statusHook()).toBeUndefined()
   })

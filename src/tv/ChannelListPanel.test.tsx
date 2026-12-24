@@ -236,10 +236,31 @@ describe('ChannelListPanel — панель каналов', () => {
   it('снимает handle при размонтировании и прокручивает активные строку и категорию', () => {
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView')
     const { apiRef, unmount } = setup()
-    expect(scroll).toHaveBeenCalled()
+    expect(scroll).toHaveBeenCalledWith({ block: 'center' })
+    expect(scroll).toHaveBeenCalledWith({ block: 'nearest', inline: 'center' })
     expect(apiRef.current).not.toBeNull()
+
+    scroll.mockClear()
+    k(apiRef, 'ArrowDown')
+    expect(scroll).toHaveBeenCalledWith({ block: 'center' })
+
     unmount()
     expect(apiRef.current).toBeNull()
+  })
+
+  it('центрирует выбранную строку полями в половину высоты списка', () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 500 })
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 60 })
+    try {
+      const { container } = setup()
+      expect(screen.getByRole('dialog').className).toContain('pb-[2rem]')
+      const list = container.querySelector('[data-row="ch1"]')!.parentElement!
+      expect(list.style.paddingTop).toBe('220px')
+      expect(list.style.paddingBottom).toBe('220px')
+    } finally {
+      delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight
+      delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight
+    }
   })
 
   it('запускает бегущую строку у выбранного длинного названия и останавливает при уходе фокуса', async () => {

@@ -83,6 +83,8 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
   const [zone, setZone] = useState<ListZone>('channels')
   const [catIndex, setCatIndex] = useState(0)
   const [rowIndex, setRowIndex] = useState(0)
+  // поля сверху и снизу, чтобы выбранная строка вставала ровно по центру
+  const [centerPad, setCenterPad] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
   const catsRef = useRef<HTMLDivElement>(null)
 
@@ -108,12 +110,23 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
     setZone('channels')
   }, [open, focusResetKey]) // rows намеренно не в зависимостях: сброс нужен только при открытии
 
-  // выбранная строка всегда видна
+  // выбранная строка всегда в центре: половина высоты списка уходит в поля
+  // сверху и снизу, поэтому первая и последняя строки тоже могут встать в центр
+  useLayoutEffect(() => {
+    if (!open) return
+    const box = listRef.current
+    if (!box) return
+    const first = box.querySelector<HTMLElement>('[data-row]')
+    const rowHeight = first?.offsetHeight ?? 0
+    const pad = Math.max(0, Math.round((box.clientHeight - rowHeight) / 2))
+    setCenterPad((prev) => (prev === pad ? prev : pad))
+  }, [open, rows.length])
+
   useEffect(() => {
     if (!open) return
     listRef.current?.querySelectorAll('[data-row]')[Math.min(rowIndex, rows.length - 1)]
-      ?.scrollIntoView({ block: 'nearest' })
-  }, [rowIndex, rows.length, open])
+      ?.scrollIntoView({ block: 'center' })
+  }, [rowIndex, rows.length, open, centerPad])
 
   // выбранная категория в однострочной ленте всегда прокручена в видимую часть
   useEffect(() => {
@@ -162,7 +175,7 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
 
   return (
     <div
-      className="absolute inset-y-0 left-0 flex w-[30%] max-w-[30em] flex-col border-r border-surface-3 bg-surface-1/95 backdrop-blur-sm"
+      className="absolute inset-y-0 left-0 flex w-[30%] max-w-[30em] flex-col border-r border-surface-3 bg-surface-1/95 pb-[2rem] backdrop-blur-sm"
       role="dialog"
       aria-label={t('channelList')}
     >
@@ -192,9 +205,13 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
         </div>
       </div>
 
-      {/* строки каналов; снизу запас, чтобы последняя строка и «ничего не найдено»
-          не уезжали под строку-подсказку пульта */}
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto pb-[5em]" style={{ paddingTop: '0.3em' }}>
+      {/* строки каналов; снизу панель заканчивается над строкой-подсказкой
+          пульта, а выбранная строка прокручивается в вертикальный центр */}
+      <div
+        ref={listRef}
+        className="min-h-0 flex-1 overflow-y-auto"
+        style={{ paddingTop: centerPad, paddingBottom: centerPad }}
+      >
         {rows.map((c, i) => {
           const focused = i === rowIndex && zone === 'channels'
           return (

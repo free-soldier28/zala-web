@@ -154,7 +154,7 @@ public class UpdateManager {
             DownloadManager dm = (DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
             if (dm == null) throw new Exception("DownloadManager недоступен");
             DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-            req.setTitle("ZALA Web TV");
+            req.setTitle("ZALA TV");
             req.setDescription("Загрузка обновления приложения");
             req.setMimeType("application/vnd.android.package-archive");
             req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);

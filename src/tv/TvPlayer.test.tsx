@@ -381,6 +381,22 @@ describe('TvPlayer', () => {
     expect(screen.queryByRole('dialog', { name: 'Программа канала' })).toBeNull()
   })
 
+  it('не сбрасывает курсор в списке каналов при ререндере плеера', () => {
+    const { rerender } = render(<TvPlayer />)
+    keyDown({ key: 'Escape' })
+    keyDown({ key: 'ArrowDown' })
+    expect(document.querySelector('[data-row="ch2"]')!.className).toContain('ring-1')
+
+    // таймер, загрузка EPG или другое обновление состояния перерисовывает TvPlayer
+    rerender(<TvPlayer />)
+    expect(document.querySelector('[data-row="ch2"]')!.className).toContain('ring-1')
+    expect(document.querySelector('[data-row="ch1"]')!.className).not.toContain('ring-1')
+
+    // OK выбирает именно подсвеченную строку, а не текущий канал
+    keyDown({ key: 'Enter' })
+    expect(mocks.setChannel).toHaveBeenCalledWith('ch2', null, true)
+  })
+
   it('переключает каналы стрелками ↑↓, в том числе автоповтором удержания', () => {
     render(<TvPlayer />)
 
