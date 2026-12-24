@@ -408,7 +408,6 @@ export function ChannelListPanel({ open, apiRef, onSelect, onSelectProgramme, on
                       {fmtTime(p.start)}
                     </span>
                     <span className={`min-w-0 flex-1 truncate text-[0.95em] ${isNow ? 'font-semibold text-ink-1' : 'text-ink-1/85'}`}>
-                      {isNow && <span className="mr-[0.4em] inline-block h-[0.45em] w-[0.45em] rounded-full bg-live align-middle" />}
                       {p.title}
                     </span>
                     {p.ageRating ? <span className="shrink-0 text-[0.72em] text-ink-3">{p.ageRating}+</span> : null}
