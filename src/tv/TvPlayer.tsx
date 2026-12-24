@@ -16,7 +16,7 @@ import { timelineFor } from './timeline'
 import { TimelineBar } from './TimelineBar'
 import { InfoCard } from './InfoCard'
 import { ControlBar } from './ControlBar'
-import { ChannelListPanel } from './ChannelListPanel'
+import { ChannelListPanel, type ListZone } from './ChannelListPanel'
 import { TvMenu } from './TvMenu'
 import { ProgrammePanel } from './ProgrammePanel'
 import { TvBottomHud } from './TvBottomHud'
@@ -79,6 +79,13 @@ export function TvPlayer() {
     setPanel('none')
   }, [setChannel])
 
+  /** Выбор передачи канала из списка: прошедшие и текущие — с начала (архив). */
+  const selectProgramme = useCallback((picked: Channel, programme: Programme) => {
+    setChannel(picked.id, picked.source === 'real' ? programme.start : null, !picked.adult)
+    showInfo()
+    setPanel('none')
+  }, [setChannel, setPanel, showInfo])
+
   // канал сменился (стрелкой или из списка) — плашка и закрытие панелей
   const shownId = useRef(channel?.id)
   useEffect(() => {
@@ -109,6 +116,7 @@ export function TvPlayer() {
       focusResetKey={openCount.current}
       stepChannel={stepChannel}
       selectChannel={selectChannel}
+      selectProgramme={selectProgramme}
       channels={channels}
       closePanel={closePanel}
       showInfo={showInfo}
@@ -131,6 +139,8 @@ interface StageProps {
   stepChannel(delta: number): void
   /** выбрать канал из левого списка */
   selectChannel(channel: Channel): void
+  /** выбрать передачу канала (архив — с начала передачи) */
+  selectProgramme(channel: Channel, programme: Programme): void
   /** каналы для прямого набора номера */
   channels: Channel[]
   closePanel(): void
@@ -141,10 +151,16 @@ interface StageProps {
 /** Развёртка экрана: один обработчик клавиш раздаёт их по открытым панелям. */
 function TvStage({
   channel, now, programmes, restOfDay, archiveDepth,
-  panel, setPanel, infoUntil, infoClosing, focusResetKey, stepChannel, selectChannel, channels, closePanel, showInfo,
+  panel, setPanel, infoUntil, infoClosing, focusResetKey, stepChannel, selectChannel, selectProgramme, channels, closePanel, showInfo,
 }: StageProps) {
   const t = useT()
   const setTimeshift = usePlayer((s) => s.setTimeshift)
+  const timeshiftStart = usePlayer((s) => s.timeshiftStart)
+  const clearTimeshift = useCallback(() => setTimeshift(null), [setTimeshift])
+  const [listZone, setListZone] = useState<ListZone>('channels')
+  useEffect(() => {
+    if (panel !== 'channels') setListZone('channels')
+  }, [panel])
   const apiRef = useRef<PlayerApi | null>(null)
   const fullscreenRef = useRef(false)
 
@@ -379,7 +395,7 @@ function TvStage({
   // подсказка внизу: какие кнопки работают в текущей зоне
   const hint = panel === 'none' ? t('hintVideo')
     : panel === 'controls' ? t('hintControls')
-    : panel === 'channels' ? t('hintChannels')
+    : panel === 'channels' ? (listZone === 'programmes' ? t('hintSchedule') : t('hintChannels'))
     : panel === 'menu' ? t('hintMenu')
     : t('hintProgramme')
 
@@ -394,7 +410,7 @@ function TvStage({
     const prog = api.prog
     return (
       <>
-        {infoUntil > 0 && <InfoCard channel={channel} now={now} ending={infoClosing} />}
+        {infoUntil > 0 && <InfoCard channel={channel} now={prog ?? now} ending={infoClosing} />}
 
         {panel === 'controls' && (
           <ControlBar
@@ -412,6 +428,8 @@ function TvStage({
             open
             apiRef={channelsRef}
             onSelect={selectChannel}
+            onSelectProgramme={selectProgramme}
+            onZoneChange={setListZone}
             currentId={channel.id}
             focusResetKey={focusResetKey}
           />
@@ -468,7 +486,7 @@ function TvStage({
       </>
     )
   }, [channel, now, panel, programmes, restOfDay, infoUntil, infoClosing, focusResetKey, hint, numberInput,
-      pairingOpen, updateOpen, exitOpen, exitChoice, exitSupported, selectChannel, closePanel, openChannels, openProgramme, openMenu, openExit, closeExit, confirmExit, toggleFullscreen, setPanel, setTimeshift])
+      pairingOpen, updateOpen, exitOpen, exitChoice, exitSupported, selectChannel, selectProgramme, closePanel, openChannels, openProgramme, openMenu, openExit, closeExit, confirmExit, toggleFullscreen, setPanel, setTimeshift, listZone])
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-black">
@@ -481,6 +499,8 @@ function TvStage({
         forceLive={channel.source === 'real'}
         archiveSeconds={archiveDepth}
         programmes={programmes}
+        startAt={timeshiftStart}
+        onLive={clearTimeshift}
         tv
       >
         {renderPanels}

@@ -32,15 +32,30 @@ type Handle = { handleKey(key: string): boolean }
 function setup(extra: { currentId?: string | null; focusResetKey?: number; open?: boolean; channels?: Channel[]; categories?: string[] } = {}) {
   const apiRef: { current: Handle | null } = { current: null }
   const onSelect = vi.fn()
+  const onSelectProgramme = vi.fn()
+  const onZoneChange = vi.fn()
   const props = {
     open: extra.open ?? true,
     apiRef: apiRef as never,
     onSelect,
+    onSelectProgramme,
+    onZoneChange,
     currentId: extra.currentId ?? null,
     focusResetKey: extra.focusResetKey ?? 0,
   }
   const utils = render(<ChannelListPanel {...props} />)
-  return { apiRef, onSelect, props, ...utils }
+  return { apiRef, onSelect, onSelectProgramme, onZoneChange, props, ...utils }
+}
+
+function epgDayKey(channelId: string, date: Date): string {
+  return `${channelId}|${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
+}
+
+function startOfDay(offset = 0): Date {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() + offset)
+  return d
 }
 
 const k = (apiRef: { current: Handle | null }, key: string) => { let res = false; act(() => { res = apiRef.current!.handleKey(key) }); return res }
@@ -52,7 +67,13 @@ function rowIds(container: HTMLElement): string[] {
 describe('ChannelListPanel — панель каналов', () => {
   beforeEach(() => {
     useLang.setState({ lang: 'ru' })
-    useChannels.setState({ channels: allChannels, categories })
+    useChannels.setState({
+      channels: allChannels,
+      categories,
+      epgByChannelDate: new Map(),
+      epgSettled: new Set(),
+      ensureEpg: vi.fn(),
+    })
     useFavorites.setState({ ids: [] })
     vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
   })
@@ -261,6 +282,181 @@ describe('ChannelListPanel — панель каналов', () => {
       delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight
       delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight
     }
+  })
+
+  it('→ в списке каналов открывает компактную панель передач, ← возвращает к каналам', () => {
+    const now = Date.now()
+    const today = startOfDay()
+    const yesterday = startOfDay(-1)
+    const pYest: Programme = {
+      id: 'p-yest', channelId: 'ch1', title: 'Вчерашняя', genre: '',
+      start: yesterday.getTime() + 20 * 3_600_000, stop: yesterday.getTime() + 21 * 3_600_000,
+    }
+    const pPast: Programme = {
+      id: 'p-past', channelId: 'ch1', title: 'Прошедшая', genre: '',
+      start: now - 3 * 3_600_000, stop: now - 2 * 3_600_000,
+    }
+    const pNow: Programme = {
+      id: 'p-now', channelId: 'ch1', title: 'Текущая', genre: '',
+      start: now - 30 * 60_000, stop: now + 30 * 60_000,
+    }
+    const pFuture: Programme = {
+      id: 'p-future', channelId: 'ch1', title: 'Будущая', genre: '',
+      start: now + 3_600_000, stop: now + 2 * 3_600_000,
+    }
+    const prevKey = epgDayKey('ch1', yesterday)
+    const todayKey = epgDayKey('ch1', today)
+    useChannels.setState({
+      epgByChannelDate: new Map([
+        [prevKey, { channelId: 'ch1', dateStart: yesterday.getTime(), programmes: [pYest] }],
+        [todayKey, { channelId: 'ch1', dateStart: today.getTime(), programmes: [pPast, pNow, pFuture] }],
+      ]),
+      epgSettled: new Set([prevKey, todayKey]),
+      ensureEpg: vi.fn(),
+    })
+
+    const { apiRef, container, onSelectProgramme, onZoneChange } = setup()
+    expect(k(apiRef, 'ArrowRight')).toBe(true)
+
+    const schedule = screen.getByRole('dialog', { name: 'Программа канала' })
+    expect(schedule.className).toContain('left-[30%]')
+    expect(schedule.className).toContain('w-[32%]')
+    expect(screen.getByRole('dialog', { name: 'Список каналов' })).toBeTruthy()
+    expect(onZoneChange).toHaveBeenLastCalledWith('programmes')
+    expect(screen.getByText('Вчера')).toBeTruthy()
+    expect(screen.getByText('Сегодня')).toBeTruthy()
+    expect(screen.queryByText('Будущая')).toBeNull()
+    // курсор сразу на передаче, которая идёт сейчас
+    expect(container.querySelector('[data-programme="p-now"]')!.className).toContain('ring-1')
+    expect(container.querySelector('[data-programme="p-past"]')!.className).not.toContain('ring-1')
+
+    expect(k(apiRef, 'ArrowUp')).toBe(true)
+    expect(container.querySelector('[data-programme="p-past"]')!.className).toContain('ring-1')
+    expect(onSelectProgramme).not.toHaveBeenCalled()
+
+    // ← закрывает панель программ и оставляет список каналов
+    expect(k(apiRef, 'ArrowLeft')).toBe(true)
+    expect(screen.queryByRole('dialog', { name: 'Программа канала' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Список каналов' })).toBeTruthy()
+    expect(onZoneChange).toHaveBeenLastCalledWith('channels')
+  })
+
+  it('OK в панели передач выбирает прошедшую передачу, «назад» сначала закрывает панель', () => {
+    const now = Date.now()
+    const today = startOfDay()
+    const pPast: Programme = {
+      id: 'p-past', channelId: 'ch1', title: 'Прошедшая', genre: '',
+      start: now - 3 * 3_600_000, stop: now - 2 * 3_600_000,
+    }
+    const pNow: Programme = {
+      id: 'p-now', channelId: 'ch1', title: 'Текущая', genre: '',
+      start: now - 30 * 60_000, stop: now + 30 * 60_000,
+    }
+    const todayKey = epgDayKey('ch1', today)
+    const yesterday = startOfDay(-1)
+    const prevKey = epgDayKey('ch1', yesterday)
+    useChannels.setState({
+      epgByChannelDate: new Map([
+        [prevKey, { channelId: 'ch1', dateStart: yesterday.getTime(), programmes: [] }],
+        [todayKey, { channelId: 'ch1', dateStart: today.getTime(), programmes: [pPast, pNow] }],
+      ]),
+      epgSettled: new Set([prevKey, todayKey]),
+      ensureEpg: vi.fn(),
+    })
+
+    const { apiRef, container, onSelectProgramme } = setup()
+    k(apiRef, 'ArrowRight')
+    // по умолчанию курсор на текущей, ↑ переводит на прошедшую
+    k(apiRef, 'ArrowUp')
+    expect(k(apiRef, 'Enter')).toBe(true)
+    expect(onSelectProgramme).toHaveBeenCalledWith(ch1, pPast)
+
+    // клик по другой передаче тоже выбирает её
+    fireEvent.click(container.querySelector('[data-programme="p-now"]')!)
+    expect(onSelectProgramme).toHaveBeenLastCalledWith(ch1, pNow)
+
+    // «назад» из программ возвращает к списку каналов, а не закрывает его
+    expect(k(apiRef, 'Escape')).toBe(true)
+    expect(screen.queryByRole('dialog', { name: 'Программа канала' })).toBeNull()
+    expect(screen.getByRole('dialog', { name: 'Список каналов' })).toBeTruthy()
+    expect(k(apiRef, 'Escape')).toBe(false)
+  })
+
+  it('при открытии программ запрашивает вчера и сегодня и показывает загрузку до ответа', () => {
+    const ensureEpg = vi.fn()
+    useChannels.setState({ ensureEpg })
+    const { apiRef } = setup()
+    k(apiRef, 'ArrowRight')
+
+    const dates = ensureEpg.mock.calls.map((c) => (c[1] as Date).getDate())
+    expect(ensureEpg).toHaveBeenCalledTimes(2)
+    expect(ensureEpg).toHaveBeenCalledWith(ch1, expect.any(Date))
+    expect(dates).toContain(startOfDay().getDate())
+    expect(dates).toContain(startOfDay(-1).getDate())
+    expect(screen.getByText('Загрузка программы…')).toBeTruthy()
+
+    const now = Date.now()
+    const today = startOfDay()
+    const yesterday = startOfDay(-1)
+    const p: Programme = {
+      id: 'p1', channelId: 'ch1', title: 'Архивная', genre: '',
+      start: now - 3_600_000, stop: now - 1_800_000,
+    }
+    act(() => {
+      useChannels.setState({
+        epgByChannelDate: new Map([
+          [epgDayKey('ch1', today), { channelId: 'ch1', dateStart: today.getTime(), programmes: [p] }],
+        ]),
+        epgSettled: new Set([epgDayKey('ch1', today), epgDayKey('ch1', yesterday)]),
+      })
+    })
+    expect(screen.queryByText('Загрузка программы…')).toBeNull()
+    expect(screen.getByText('Архивная')).toBeTruthy()
+  })
+
+  it('если программ канала нет, показывает «Программа недоступна»', () => {
+    const today = startOfDay()
+    const yesterday = startOfDay(-1)
+    const prevKey = epgDayKey('ch1', yesterday)
+    const todayKey = epgDayKey('ch1', today)
+    useChannels.setState({
+      epgByChannelDate: new Map([
+        [prevKey, { channelId: 'ch1', dateStart: yesterday.getTime(), programmes: [] }],
+        [todayKey, { channelId: 'ch1', dateStart: today.getTime(), programmes: [] }],
+      ]),
+      epgSettled: new Set([prevKey, todayKey]),
+      ensureEpg: vi.fn(),
+    })
+    const { apiRef } = setup()
+    k(apiRef, 'ArrowRight')
+    expect(screen.getByText('Программа недоступна')).toBeTruthy()
+  })
+
+  it('на пустом списке каналов → не открывает панель программ', () => {
+    useChannels.setState({ channels: [ch3] })
+    const { apiRef } = setup()
+    expect(k(apiRef, 'ArrowRight')).toBe(false)
+    expect(screen.queryByRole('dialog', { name: 'Программа канала' })).toBeNull()
+  })
+
+  it('при клике по категории или выбору канала панель программ закрывается', () => {
+    const today = startOfDay()
+    const yesterday = startOfDay(-1)
+    const prevKey = epgDayKey('ch1', yesterday)
+    const todayKey = epgDayKey('ch1', today)
+    useChannels.setState({
+      epgByChannelDate: new Map([
+        [prevKey, { channelId: 'ch1', dateStart: yesterday.getTime(), programmes: [] }],
+        [todayKey, { channelId: 'ch1', dateStart: today.getTime(), programmes: [] }],
+      ]),
+      epgSettled: new Set([prevKey, todayKey]),
+      ensureEpg: vi.fn(),
+    })
+    const { apiRef, container } = setup()
+    k(apiRef, 'ArrowRight')
+    expect(screen.getByRole('dialog', { name: 'Программа канала' })).toBeTruthy()
+    fireEvent.click(container.querySelector('[data-cat="Кино"]')!)
+    expect(screen.queryByRole('dialog', { name: 'Программа канала' })).toBeNull()
   })
 
   it('запускает бегущую строку у выбранного длинного названия и останавливает при уходе фокуса', async () => {

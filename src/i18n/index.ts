@@ -133,7 +133,8 @@ const ru = {
   // подсказки внизу экрана — какие кнопки что делают в текущей зоне
   hintVideo: '↑↓ — переключить канал · ←→ — перемотка · OK — панель · «назад» — список каналов',
   hintControls: '←→ — кнопки · OK — выбрать · ↑↓ — канал · «назад» — скрыть',
-  hintChannels: '↑↓ — канал · OK — включить · ← — категории · «назад» — закрыть',
+  hintChannels: '↑↓ — канал · → — программы · OK — включить · ← — категории · «назад» — закрыть',
+  hintSchedule: '↑↓ — передача · OK — смотреть · ← или «назад» — к каналам',
   hintCategories: '↑↓ — категория · OK — выбрать · → — каналы · «назад» — закрыть',
   hintProgramme: '↑↓ — передача · ←→ — день · OK — смотреть · «назад» — закрыть',
   hintMenu: '↑↓ — пункт · OK — выбрать · «назад» — закрыть',
@@ -247,7 +248,8 @@ export const messages = {
 
     hintVideo: '↑↓ — change channel · ←→ — rewind · OK — control bar · back — channel list',
     hintControls: '←→ — buttons · OK — select · ↑↓ — channel · back — hide',
-    hintChannels: '↑↓ — channel · OK — watch · ← — categories · back — close',
+    hintChannels: '↑↓ — channel · → — guide · OK — watch · ← — categories · back — close',
+    hintSchedule: '↑↓ — programme · OK — watch · ← or back — channels',
     hintCategories: '↑↓ — category · OK — select · → — channels · back — close',
     hintProgramme: '↑↓ — programme · ←→ — day · OK — watch · back — close',
     hintMenu: '↑↓ — item · OK — select · back — close',
@@ -357,7 +359,8 @@ export const messages = {
 
     hintVideo: '↑↓ — пераключыць канал · ←→ — перамотка · OK — панэль · «назад» — спіс каналаў',
     hintControls: '←→ — кнопкі · OK — выбраць · ↑↓ — канал · «назад» — схаваць',
-    hintChannels: '↑↓ — канал · OK — уключыць · утрымліваць OK — у выбранае · ← — катэгорыі · «назад» — закрыць',
+    hintChannels: '↑↓ — канал · → — праграма · OK — уключыць · ← — катэгорыі · «назад» — закрыць',
+    hintSchedule: '↑↓ — перадача · OK — глядзець · ← або «назад» — да каналаў',
     hintCategories: '↑↓ — катэгорыя · OK — выбраць · → — каналы · «назад» — закрыць',
     hintProgramme: '↑↓ — перадача · ←→ — дзень · OK — глядзець · «назад» — закрыць',
     hintMenu: '↑↓ — пункт · OK — выбраць · «назад» — закрыць',

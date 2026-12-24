@@ -1,12 +1,25 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject } from 'react'
 import type { Channel, Programme } from '../api'
 import { ChannelLogo } from '../components/channels/ChannelLogo'
 import { useFavorites } from '../store/favorites'
-import { useChannels } from '../store/channels'
-import { fmtTime, useT } from '../i18n'
+import { epgKeyFor, useChannels } from '../store/channels'
+import { fmtDay, fmtTime, useT } from '../i18n'
 
 /** Каким способом список листается в данный момент. */
-export type ListZone = 'categories' | 'channels'
+export type ListZone = 'categories' | 'channels' | 'programmes'
+
+const startOfDay = (ts: number): number => {
+  const d = new Date(ts)
+  d.setHours(0, 0, 0, 0)
+  return d.getTime()
+}
+
+const shiftDayStart = (ts: number, delta: number): number => {
+  const d = new Date(ts)
+  d.setDate(d.getDate() + delta)
+  d.setHours(0, 0, 0, 0)
+  return d.getTime()
+}
 
 /**
  * Название канала в строке списка. Если не помещается, то в фокусе оно
@@ -66,6 +79,10 @@ interface Props {
   /** куда панель отдаёт свой разбор клавиш (императивный handle) */
   apiRef: MutableRefObject<{ handleKey(key: string): boolean } | null>
   onSelect(channel: Channel): void
+  /** выбрать передачу канала (прошедшие — из архива, с её начала) */
+  onSelectProgramme(channel: Channel, programme: Programme): void
+  /** сообщает активную зону, чтобы нижняя подсказка соответствовала кнопкам */
+  onZoneChange?: (zone: ListZone) => void
   currentId: string | null
   /** меняется при каждом открытии: по нему сбрасывается позиция */
   focusResetKey: number
@@ -73,20 +90,28 @@ interface Props {
 
 /**
  * Панель каналов: категории сверху, строки каналов ниже. Управление пультом:
- * ↑↓ — канал, ← — категории, → — вернуться к каналам, OK — включить.
+ * ↑↓ — канал, ← — категории, → — программы канала, OK — включить.
+ * Справа от списка по → открывается компактная панель передач выбранного канала.
  */
-export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusResetKey }: Props) {
+export function ChannelListPanel({ open, apiRef, onSelect, onSelectProgramme, onZoneChange, currentId, focusResetKey }: Props) {
   const t = useT()
   const channels = useChannels((s) => s.channels)
   const categories = useChannels((s) => s.categories)
   const favorites = useFavorites((s) => s.ids)
+  const epgMap = useChannels((s) => s.epgByChannelDate)
+  const epgSettled = useChannels((s) => s.epgSettled)
+  const ensureEpg = useChannels((s) => s.ensureEpg)
   const [zone, setZone] = useState<ListZone>('channels')
   const [catIndex, setCatIndex] = useState(0)
   const [rowIndex, setRowIndex] = useState(0)
+  // null — курсор сам встаёт на идущую сейчас передачу (или последнюю записанную)
+  const [progIndex, setProgIndex] = useState<number | null>(null)
+  const [nowTs, setNowTs] = useState(() => Date.now())
   // поля сверху и снизу, чтобы выбранная строка вставала ровно по центру
   const [centerPad, setCenterPad] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
   const catsRef = useRef<HTMLDivElement>(null)
+  const progListRef = useRef<HTMLDivElement>(null)
 
   const cats = categories.length ? categories : [t('all')]
   const rows = useMemo(() => {
@@ -107,6 +132,7 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
     if (!open) return
     const idx = rows.findIndex((c) => c.id === currentId)
     setRowIndex(idx >= 0 ? idx : 0)
+    setProgIndex(null)
     setZone('channels')
   }, [open, focusResetKey]) // rows намеренно не в зависимостях: сброс нужен только при открытии
 
@@ -135,6 +161,70 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
       ?.scrollIntoView({ block: 'nearest', inline: 'center' })
   }, [catIndex, cats.length, open])
 
+  // ── программы выбранного канала (открываются по → из списка каналов) ──
+  const todayStart = startOfDay(nowTs)
+  const yesterdayStart = shiftDayStart(todayStart, -1)
+  const scheduleChannel = zone === 'programmes'
+    ? rows[Math.min(rowIndex, Math.max(0, rows.length - 1))]
+    : undefined
+  const prevKey = scheduleChannel ? epgKeyFor(scheduleChannel.id, new Date(yesterdayStart)) : ''
+  const todayKey = scheduleChannel ? epgKeyFor(scheduleChannel.id, new Date(todayStart)) : ''
+
+  useEffect(() => {
+    onZoneChange?.(zone)
+  }, [zone, onZoneChange])
+
+  // пока открыта панель программ, держим «сейчас» актуальным
+  useEffect(() => {
+    if (!open || zone !== 'programmes') return
+    setNowTs(Date.now())
+    const timer = window.setInterval(() => setNowTs(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [open, zone])
+
+  // для выбранного канала нужны вчерашние записи (архив) и сегодняшние
+  useEffect(() => {
+    if (!open || zone !== 'programmes' || !scheduleChannel) return
+    void ensureEpg(scheduleChannel, new Date(yesterdayStart))
+    void ensureEpg(scheduleChannel, new Date(todayStart))
+  }, [open, zone, scheduleChannel, ensureEpg, yesterdayStart, todayStart])
+
+  // только уже начавшиеся передачи: прошедшие — из архива, текущая — с начала
+  const scheduleProgrammes = useMemo(() => {
+    if (!scheduleChannel) return [] as Programme[]
+    const seen = new Set<string>()
+    const list: Programme[] = []
+    for (const key of [prevKey, todayKey]) {
+      const day = epgMap.get(key)
+      if (!day) continue
+      for (const p of day.programmes) {
+        if (p.start > nowTs) continue
+        const id = `${p.start}|${p.id}`
+        if (seen.has(id)) continue
+        seen.add(id)
+        list.push(p)
+      }
+    }
+    return list.sort((a, b) => a.start - b.start)
+  }, [scheduleChannel, prevKey, todayKey, epgMap, nowTs])
+
+  const scheduleLoading = Boolean(scheduleChannel) && scheduleProgrammes.length === 0 &&
+    ((!epgMap.has(prevKey) && !epgSettled.has(prevKey)) ||
+     (!epgMap.has(todayKey) && !epgSettled.has(todayKey)))
+
+  const currentProgIndex = scheduleProgrammes.findIndex((p) => p.start <= nowTs && p.stop > nowTs)
+  const defaultProgIndex = currentProgIndex >= 0 ? currentProgIndex : Math.max(0, scheduleProgrammes.length - 1)
+  const progCursor = scheduleProgrammes.length === 0
+    ? 0
+    : progIndex === null
+      ? defaultProgIndex
+      : Math.min(Math.max(0, progIndex), scheduleProgrammes.length - 1)
+
+  useEffect(() => {
+    if (!open || zone !== 'programmes' || !scheduleProgrammes.length) return
+    progListRef.current?.querySelectorAll('[data-programme]')[progCursor]?.scrollIntoView({ block: 'nearest' })
+  }, [open, zone, progCursor, scheduleProgrammes.length])
+
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
@@ -148,9 +238,31 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
 
   /**
    * Шаг по панели от нормализованной клавиши; true — клавиша израсходована.
-   * Само нажатие (Enter/OK) даёт onSelect, «назад» обрабатывает экран.
+   * Само нажатие (Enter/OK) даёт onSelect/onSelectProgramme; «назад» из
+   * программ возвращает к списку каналов, из списка — закрывает экран.
    */
   const handleKey = (key: string): boolean => {
+    if (zone === 'programmes') {
+      if (key === 'ArrowLeft' || key === 'Escape' || key === 'GoBack' || key === 'BrowserBack' || key === 'Back') {
+        setZone('channels')
+        setProgIndex(null)
+        return true
+      }
+      if (key === 'ArrowUp') {
+        if (scheduleProgrammes.length) setProgIndex(Math.max(0, progCursor - 1))
+        return true
+      }
+      if (key === 'ArrowDown') {
+        if (scheduleProgrammes.length) setProgIndex(Math.min(scheduleProgrammes.length - 1, progCursor + 1))
+        return true
+      }
+      if (key === 'Enter' || key === ' ') {
+        const programme = scheduleProgrammes[progCursor]
+        if (programme && scheduleChannel) onSelectProgramme(scheduleChannel, programme)
+        return true
+      }
+      return false
+    }
     if (zone === 'categories') {
       if (key === 'ArrowUp') { setCatIndex((i) => Math.max(0, i - 1)); setRowIndex(0); return true }
       if (key === 'ArrowDown') { setCatIndex((i) => Math.min(cats.length - 1, i + 1)); setRowIndex(0); return true }
@@ -160,6 +272,13 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
     if (key === 'ArrowUp') { setRowIndex((i) => Math.max(0, i - 1)); return true }
     if (key === 'ArrowDown') { setRowIndex((i) => Math.min(Math.max(0, rows.length - 1), i + 1)); return true }
     if (key === 'ArrowLeft') { setZone('categories'); return true }
+    if (key === 'ArrowRight') {
+      if (!rows.length) return false
+      setProgIndex(null)
+      setNowTs(Date.now())
+      setZone('programmes')
+      return true
+    }
     if (key === 'Enter' || key === ' ') {
       const channel = rows[Math.min(rowIndex, rows.length - 1)]
       if (channel) onSelect(channel)
@@ -174,70 +293,133 @@ export function ChannelListPanel({ open, apiRef, onSelect, currentId, focusReset
   useEffect(() => () => { apiRef.current = null }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div
-      className="absolute inset-y-0 left-0 flex w-[30%] max-w-[30em] flex-col border-r border-surface-3 bg-surface-1/95 pb-[2rem] backdrop-blur-sm"
-      role="dialog"
-      aria-label={t('channelList')}
-    >
-      {/* категории — одна горизонтальная лента: список каналов получает
-          почти всю высоту панели, лента прокручивается к выбранной фишке */}
-      <div className="shrink-0 border-b border-surface-3 px-[0.6em] py-[0.45em]">
+    <>
+      <div
+        className="absolute inset-y-0 left-0 flex w-[30%] max-w-[30em] flex-col border-r border-surface-3 bg-surface-1/95 pb-[2rem] backdrop-blur-sm"
+        role="dialog"
+        aria-label={t('channelList')}
+      >
+        {/* категории — одна горизонтальная лента: список каналов получает
+            почти всю высоту панели, лента прокручивается к выбранной фишке */}
+        <div className="shrink-0 border-b border-surface-3 px-[0.6em] py-[0.45em]">
+          <div
+            ref={catsRef}
+            className="flex flex-nowrap gap-[0.35em] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          >
+            {cats.map((cat, i) => (
+              <button
+                key={cat}
+                data-cat={cat}
+                onClick={() => { setCatIndex(i); setRowIndex(0); setProgIndex(null); setZone('channels') }}
+                className={`shrink-0 whitespace-nowrap rounded-[0.35em] px-[0.55em] py-[0.22em] text-[0.88em] transition ${
+                  i === catIndex
+                    ? zone === 'categories'
+                      ? 'bg-ink-1 text-surface ring-2 ring-ink-1'
+                      : 'bg-ink-1/85 text-surface'
+                    : 'bg-surface-2 text-ink-2 hover:bg-surface-3'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* строки каналов; снизу панель заканчивается над строкой-подсказкой
+            пульта, а выбранная строка прокручивается в вертикальный центр */}
         <div
-          ref={catsRef}
-          className="flex flex-nowrap gap-[0.35em] overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          ref={listRef}
+          className="min-h-0 flex-1 overflow-y-auto"
+          style={{ paddingTop: centerPad, paddingBottom: centerPad }}
         >
-          {cats.map((cat, i) => (
-            <button
-              key={cat}
-              data-cat={cat}
-              onClick={() => { setCatIndex(i); setRowIndex(0); setZone('channels') }}
-              className={`shrink-0 whitespace-nowrap rounded-[0.35em] px-[0.55em] py-[0.22em] text-[0.88em] transition ${
-                i === catIndex
-                  ? zone === 'categories'
-                    ? 'bg-ink-1 text-surface ring-2 ring-ink-1'
-                    : 'bg-ink-1/85 text-surface'
-                  : 'bg-surface-2 text-ink-2 hover:bg-surface-3'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
+          {rows.map((c, i) => {
+            const selected = i === rowIndex && zone !== 'categories'
+            const focused = i === rowIndex && zone === 'channels'
+            return (
+              <div
+                key={c.id}
+                data-row={c.id}
+                onClick={() => { setRowIndex(i); setProgIndex(null); setZone('channels'); onSelect(c) }}
+                className={`mx-[0.35em] my-[0.08em] flex cursor-pointer items-center gap-[0.6em] rounded-[0.55em] px-[0.6em] py-[0.3em] transition-colors ${
+                  selected
+                    ? 'bg-gradient-to-r from-ink-1/15 via-ink-1/10 to-transparent ring-1 ring-inset ring-ink-1/35'
+                    : ''
+                }`}
+              >
+                {/* номер канала — надстрочная подпись над названием (как в TV-гайдах) */}
+                <ChannelLogo channel={c} size="sm" />
+                <span className="min-w-0 flex-1 leading-tight">
+                  <span className="block font-mono text-[0.72em] tabular-nums text-ink-3">{c.number}</span>
+                  <MarqueeText text={c.name} active={focused} />
+                </span>
+                {c.hd && <span className="shrink-0 rounded bg-surface-3 px-[0.3em] text-[0.72em] font-bold text-ink-1">HD</span>}
+              </div>
+            )
+          })}
+          {!rows.length && <p className="p-[1em] text-ink-2">{t('nothingFound')}</p>}
         </div>
       </div>
 
-      {/* строки каналов; снизу панель заканчивается над строкой-подсказкой
-          пульта, а выбранная строка прокручивается в вертикальный центр */}
-      <div
-        ref={listRef}
-        className="min-h-0 flex-1 overflow-y-auto"
-        style={{ paddingTop: centerPad, paddingBottom: centerPad }}
-      >
-        {rows.map((c, i) => {
-          const focused = i === rowIndex && zone === 'channels'
-          return (
-            <div
-              key={c.id}
-              data-row={c.id}
-              onClick={() => { setRowIndex(i); setZone('channels'); onSelect(c) }}
-              className={`mx-[0.35em] my-[0.08em] flex cursor-pointer items-center gap-[0.6em] rounded-[0.55em] px-[0.6em] py-[0.3em] transition-colors ${
-                focused
-                  ? 'bg-gradient-to-r from-ink-1/15 via-ink-1/10 to-transparent ring-1 ring-inset ring-ink-1/35'
-                  : ''
-              }`}
-            >
-              {/* номер канала — надстрочная подпись над названием (как в TV-гайдах) */}
-              <ChannelLogo channel={c} size="sm" />
-              <span className="min-w-0 flex-1 leading-tight">
-                <span className="block font-mono text-[0.72em] tabular-nums text-ink-3">{c.number}</span>
-                <MarqueeText text={c.name} active={focused} />
-              </span>
-              {c.hd && <span className="shrink-0 rounded bg-surface-3 px-[0.3em] text-[0.72em] font-bold text-ink-1">HD</span>}
+      {/* компактная панель передач выбранного канала: открывается по → */}
+      {zone === 'programmes' && scheduleChannel && (
+        <div
+          className="absolute inset-y-0 left-[30%] flex w-[32%] max-w-[32em] flex-col border-r border-surface-3 bg-surface-1/95 pb-[2rem] backdrop-blur-sm"
+          role="dialog"
+          aria-label={t('channelSchedule')}
+          data-schedule
+        >
+          <div className="flex shrink-0 items-center gap-[0.6em] border-b border-surface-3 px-[0.8em] py-[0.45em]">
+            <ChannelLogo channel={scheduleChannel} size="sm" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[0.95em] font-semibold leading-tight text-ink-1">{scheduleChannel.name}</p>
+              <p className="truncate text-[0.72em] leading-tight text-ink-3">{t('channelSchedule')}</p>
             </div>
-          )
-        })}
-        {!rows.length && <p className="p-[1em] text-ink-2">{t('nothingFound')}</p>}
-      </div>
-    </div>
+          </div>
+          <div ref={progListRef} className="min-h-0 flex-1 overflow-y-auto py-[0.2em]">
+            {scheduleLoading && (
+              <p className="animate-pulse p-[0.9em] text-[0.9em] text-ink-2">{t('loadingSchedule')}</p>
+            )}
+            {!scheduleLoading && !scheduleProgrammes.length && (
+              <p className="p-[0.9em] text-[0.9em] text-ink-2">{t('scheduleUnavailable')}</p>
+            )}
+            {!scheduleLoading && scheduleProgrammes.map((p, i) => {
+              const dayStart = startOfDay(p.start)
+              const showDay = i === 0 || startOfDay(scheduleProgrammes[i - 1].start) !== dayStart
+              const isNow = p.start <= nowTs && p.stop > nowTs
+              const focused = i === progCursor
+              return (
+                <Fragment key={`${p.start}|${p.id}`}>
+                  {showDay && (
+                    <p className="px-[0.85em] pb-[0.15em] pt-[0.55em] text-[0.72em] font-semibold uppercase tracking-[0.08em] text-ink-3">
+                      {dayStart === todayStart ? t('today') : dayStart === yesterdayStart ? t('yesterday') : fmtDay(p.start)}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    data-programme={p.id}
+                    onClick={() => onSelectProgramme(scheduleChannel, p)}
+                    className={`flex w-full items-center gap-[0.6em] px-[0.85em] py-[0.38em] text-left transition-colors ${
+                      focused
+                        ? 'bg-gradient-to-r from-ink-1/15 via-ink-1/10 to-transparent ring-1 ring-inset ring-ink-1/35'
+                        : ''
+                    }`}
+                  >
+                    <span className={`shrink-0 font-mono text-[0.8em] tabular-nums ${isNow ? 'text-ink-1' : 'text-ink-3'}`}>
+                      {fmtTime(p.start)}
+                    </span>
+                    <span className={`min-w-0 flex-1 truncate text-[0.95em] ${isNow ? 'font-semibold text-ink-1' : 'text-ink-1/85'}`}>
+                      {isNow && <span className="mr-[0.4em] inline-block h-[0.45em] w-[0.45em] rounded-full bg-live align-middle" />}
+                      {p.title}
+                    </span>
+                    {p.ageRating ? <span className="shrink-0 text-[0.72em] text-ink-3">{p.ageRating}+</span> : null}
+                  </button>
+                </Fragment>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </>
   )
 }
 

@@ -42,6 +42,10 @@ const mocks = vi.hoisted(() => {
     videoProps: null as null | Record<string, unknown>,
     api: null as null | PlayerApi,
     remoteTarget: null as null | Record<string, unknown>,
+    timeshiftStart: null as number | null,
+    epgByChannelDate: new Map<string, unknown>(),
+    epgSettled: new Set<string>(),
+    ensureEpg: vi.fn(),
     setChannel: vi.fn(),
     setTimeshift: vi.fn(),
   }
@@ -54,7 +58,7 @@ vi.mock('../hooks/useCurrentChannel', () => ({
 vi.mock('../store/player', () => ({
   usePlayer: (selector: (s: unknown) => unknown) => selector({
     currentChannelId: 'ch1',
-    timeshiftStart: null,
+    timeshiftStart: mocks.timeshiftStart,
     setChannel: mocks.setChannel,
     setTimeshift: mocks.setTimeshift,
   }),
@@ -64,7 +68,11 @@ vi.mock('../store/channels', () => ({
   useChannels: (selector: (s: unknown) => unknown) => selector({
     channels: mocks.channels,
     categories: ['Все', 'Общие', 'Спорт'],
+    epgByChannelDate: mocks.epgByChannelDate,
+    epgSettled: mocks.epgSettled,
+    ensureEpg: mocks.ensureEpg,
   }),
+  epgKeyFor: (id: string, d: Date) => `${id}|${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`,
 }))
 
 vi.mock('../remote/useRemoteControl', () => ({
@@ -195,6 +203,10 @@ describe('TvPlayer', () => {
     mocks.videoProps = null
     mocks.api = makeApi()
     mocks.remoteTarget = null
+    mocks.timeshiftStart = null
+    mocks.epgByChannelDate.clear()
+    mocks.epgSettled.clear()
+    mocks.ensureEpg.mockReset()
     mocks.setChannel.mockReset()
     mocks.setTimeshift.mockReset()
     useFavorites.setState({ ids: [] })
@@ -378,6 +390,49 @@ describe('TvPlayer', () => {
     keyDown({ key: 'ArrowDown' })
     keyDown({ key: 'Enter' })
     expect(mocks.setTimeshift).toHaveBeenCalledWith(p2.start)
+    expect(screen.queryByRole('dialog', { name: 'Программа канала' })).toBeNull()
+  })
+
+  it('передаёт в VideoPlayer точку старта архива и сбрасывает её при возврате в эфир', () => {
+    mocks.timeshiftStart = Date.now() - 60_000
+    render(<TvPlayer />)
+    expect(mocks.videoProps?.startAt).toBe(mocks.timeshiftStart)
+    const onLive = mocks.videoProps?.onLive as () => void
+    act(() => { onLive() })
+    expect(mocks.setTimeshift).toHaveBeenCalledWith(null)
+  })
+
+  it('по → из списка каналов открывает программы канала и включает запись с её начала', () => {
+    const now = Date.now()
+    const today = new Date(now)
+    today.setHours(0, 0, 0, 0)
+    const yesterday = new Date(today)
+    yesterday.setDate(yesterday.getDate() - 1)
+    const archive = makeProgramme('arch', now - 3 * 3_600_000, now - 2 * 3_600_000, 'Архивная')
+    const todayKey = `ch1|${today.getFullYear()}-${today.getMonth()}-${today.getDate()}`
+    const prevKey = `ch1|${yesterday.getFullYear()}-${yesterday.getMonth()}-${yesterday.getDate()}`
+    mocks.epgByChannelDate.set(todayKey, {
+      channelId: 'ch1', dateStart: today.getTime(), programmes: [archive],
+    })
+    mocks.epgByChannelDate.set(prevKey, {
+      channelId: 'ch1', dateStart: yesterday.getTime(), programmes: [],
+    })
+    mocks.epgSettled.add(todayKey)
+    mocks.epgSettled.add(prevKey)
+
+    const { container } = render(<TvPlayer />)
+    keyDown({ key: 'Escape' })
+    expect(screen.getByRole('dialog', { name: 'Список каналов' })).toBeTruthy()
+    expect(container.textContent).toContain('→ — программы')
+
+    keyDown({ key: 'ArrowRight' })
+    expect(screen.getByRole('dialog', { name: 'Программа канала' })).toBeTruthy()
+    expect(container.textContent).toContain('↑↓ — передача')
+    expect(container.textContent).toContain('Архивная')
+
+    keyDown({ key: 'Enter' })
+    expect(mocks.setChannel).toHaveBeenCalledWith('ch1', archive.start, true)
+    expect(screen.queryByRole('dialog', { name: 'Список каналов' })).toBeNull()
     expect(screen.queryByRole('dialog', { name: 'Программа канала' })).toBeNull()
   })
 

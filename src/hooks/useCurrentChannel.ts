@@ -27,7 +27,9 @@ export function useCurrentChannel() {
   // при смене языка программу нужно запросить заново — даже если канал тот же
   const lang = useLang((s) => s.lang)
   const [nowTs, setNowTs] = useState(Date.now())
-  const [archiveDepth, setArchiveDepth] = useState<number | undefined>(undefined)
+  // глубина архива привязана к каналу: при переключении не отдаём плееру
+  // глубину предыдущего канала, иначе старт архива нового канала отклонится
+  const [depthInfo, setDepthInfo] = useState<{ id: string; sec: number | undefined }>({ id: '', sec: undefined })
 
   useEffect(() => { void load() }, [load])
 
@@ -84,14 +86,23 @@ export function useCurrentChannel() {
 
   // реальная глубина архива у каждого канала своя — измеряем по потоку и кэшируем
   useEffect(() => {
-    if (!channel || channel.source !== 'real') { setArchiveDepth(undefined); return }
+    if (!channel || channel.source !== 'real') {
+      setDepthInfo((prev) => (prev.id === '' && prev.sec === undefined ? prev : { id: '', sec: undefined }))
+      return
+    }
+    const id = channel.id
     let alive = true
-    setArchiveDepth(readArchiveDepth(channel.id))
-    void measureArchiveDepth(channel.id, channel.streamUrl).then((sec) => {
-      if (alive) setArchiveDepth(sec)
+    const cached = readArchiveDepth(id)
+    setDepthInfo((prev) => (prev.id === id && prev.sec === cached ? prev : { id, sec: cached }))
+    void measureArchiveDepth(id, channel.streamUrl).then((sec) => {
+      if (alive) setDepthInfo({ id, sec })
     })
     return () => { alive = false }
   }, [channel?.id, channel?.source, channel?.streamUrl]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const archiveDepth = channel && channel.source === 'real'
+    ? (depthInfo.id === channel.id ? depthInfo.sec : readArchiveDepth(channel.id))
+    : undefined
 
   return { channel, now, next, programmes, restOfDay, epgPending, archiveDepth, nowTs, dayDates }
 }
