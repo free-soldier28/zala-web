@@ -29,7 +29,14 @@ const categories = ['Все', 'Избранное', 'HD', 'Кино', 'Спор�
 
 type Handle = { handleKey(key: string): boolean }
 
-function setup(extra: { currentId?: string | null; focusResetKey?: number; open?: boolean; channels?: Channel[]; categories?: string[] } = {}) {
+function setup(extra: {
+  currentId?: string | null
+  focusResetKey?: number
+  open?: boolean
+  channels?: Channel[]
+  categories?: string[]
+  playingProgramme?: Programme | null
+} = {}) {
   const apiRef: { current: Handle | null } = { current: null }
   const onSelect = vi.fn()
   const onSelectProgramme = vi.fn()
@@ -40,6 +47,7 @@ function setup(extra: { currentId?: string | null; focusResetKey?: number; open?
     onSelect,
     onSelectProgramme,
     onZoneChange,
+    playingProgramme: extra.playingProgramme ?? null,
     currentId: extra.currentId ?? null,
     focusResetKey: extra.focusResetKey ?? 0,
   }
@@ -380,6 +388,35 @@ describe('ChannelListPanel — панель каналов', () => {
     expect(screen.queryByRole('dialog', { name: 'Программа канала' })).toBeNull()
     expect(screen.getByRole('dialog', { name: 'Список каналов' })).toBeTruthy()
     expect(k(apiRef, 'Escape')).toBe(false)
+  })
+
+  it('при повторном открытии выделяет воспроизводимую запись из архива, а не эфирную передачу', () => {
+    const now = Date.now()
+    const today = startOfDay()
+    const yesterday = startOfDay(-1)
+    const live: Programme = {
+      id: 'live', channelId: 'ch1', title: 'В эфире', genre: '',
+      start: now - 30 * 60_000, stop: now + 30 * 60_000,
+    }
+    const archive: Programme = {
+      id: 'archive', channelId: 'ch1', title: 'Из архива', genre: '',
+      start: now - 3 * 3_600_000, stop: now - 2 * 3_600_000,
+    }
+    const prevKey = epgDayKey('ch1', yesterday)
+    const todayKey = epgDayKey('ch1', today)
+    useChannels.setState({
+      epgByChannelDate: new Map([
+        [prevKey, { channelId: 'ch1', dateStart: yesterday.getTime(), programmes: [] }],
+        [todayKey, { channelId: 'ch1', dateStart: today.getTime(), programmes: [archive, live] }],
+      ]),
+      epgSettled: new Set([prevKey, todayKey]),
+      ensureEpg: vi.fn(),
+    })
+
+    const { apiRef, container } = setup({ playingProgramme: archive, currentId: 'ch1' })
+    k(apiRef, 'ArrowRight')
+    expect(container.querySelector('[data-programme="archive"]')!.className).toContain('ring-1')
+    expect(container.querySelector('[data-programme="live"]')!.className).not.toContain('ring-1')
   })
 
   it('при открытии программ запрашивает вчера и сегодня и показывает загрузку до ответа', () => {

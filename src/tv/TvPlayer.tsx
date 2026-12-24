@@ -430,6 +430,7 @@ function TvStage({
             onSelect={selectChannel}
             onSelectProgramme={selectProgramme}
             onZoneChange={setListZone}
+            playingProgramme={prog}
             currentId={channel.id}
             focusResetKey={focusResetKey}
           />

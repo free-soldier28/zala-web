@@ -83,6 +83,8 @@ interface Props {
   onSelectProgramme(channel: Channel, programme: Programme): void
   /** сообщает активную зону, чтобы нижняя подсказка соответствовала кнопкам */
   onZoneChange?: (zone: ListZone) => void
+  /** передача, которая сейчас воспроизводится у пользователя (эфир или архив) */
+  playingProgramme?: Programme | null
   currentId: string | null
   /** меняется при каждом открытии: по нему сбрасывается позиция */
   focusResetKey: number
@@ -93,7 +95,9 @@ interface Props {
  * ↑↓ — канал, ← — категории, → — программы канала, OK — включить.
  * Справа от списка по → открывается компактная панель передач выбранного канала.
  */
-export function ChannelListPanel({ open, apiRef, onSelect, onSelectProgramme, onZoneChange, currentId, focusResetKey }: Props) {
+export function ChannelListPanel({
+  open, apiRef, onSelect, onSelectProgramme, onZoneChange, playingProgramme, currentId, focusResetKey,
+}: Props) {
   const t = useT()
   const channels = useChannels((s) => s.channels)
   const categories = useChannels((s) => s.categories)
@@ -212,8 +216,17 @@ export function ChannelListPanel({ open, apiRef, onSelect, onSelectProgramme, on
     ((!epgMap.has(prevKey) && !epgSettled.has(prevKey)) ||
      (!epgMap.has(todayKey) && !epgSettled.has(todayKey)))
 
+  // по умолчанию выделяем то, что человек реально смотрит сейчас: выбранную
+  // запись из архива, а если её нет — текущую передачу прямого эфира
+  const playingIndex = scheduleChannel && playingProgramme && scheduleChannel.id === currentId
+    ? scheduleProgrammes.findIndex((p) => p.start === playingProgramme.start && p.stop === playingProgramme.stop)
+    : -1
   const currentProgIndex = scheduleProgrammes.findIndex((p) => p.start <= nowTs && p.stop > nowTs)
-  const defaultProgIndex = currentProgIndex >= 0 ? currentProgIndex : Math.max(0, scheduleProgrammes.length - 1)
+  const defaultProgIndex = playingIndex >= 0
+    ? playingIndex
+    : currentProgIndex >= 0
+      ? currentProgIndex
+      : Math.max(0, scheduleProgrammes.length - 1)
   const progCursor = scheduleProgrammes.length === 0
     ? 0
     : progIndex === null

@@ -436,6 +436,34 @@ describe('TvPlayer', () => {
     expect(screen.queryByRole('dialog', { name: 'Программа канала' })).toBeNull()
   })
 
+  it('при повторном открытии программ выделяет передачу, которую сейчас смотрят из архива', () => {
+    const now = Date.now()
+    const today = new Date(now)
+    today.setHours(0, 0, 0, 0)
+    const yesterday = new Date(today)
+    yesterday.setDate(yesterday.getDate() - 1)
+    const live = makeProgramme('live', now - 30 * 60_000, now + 30 * 60_000, 'Эфир')
+    const archive = makeProgramme('arch', now - 3 * 3_600_000, now - 2 * 3_600_000, 'Архивная')
+    const todayKey = `ch1|${today.getFullYear()}-${today.getMonth()}-${today.getDate()}`
+    const prevKey = `ch1|${yesterday.getFullYear()}-${yesterday.getMonth()}-${yesterday.getDate()}`
+    mocks.epgByChannelDate.set(todayKey, {
+      channelId: 'ch1', dateStart: today.getTime(), programmes: [archive, live],
+    })
+    mocks.epgByChannelDate.set(prevKey, {
+      channelId: 'ch1', dateStart: yesterday.getTime(), programmes: [],
+    })
+    mocks.epgSettled.add(todayKey)
+    mocks.epgSettled.add(prevKey)
+    mocks.api = makeApi({ prog: archive, lagSec: 3600, archiveOn: true })
+
+    const { container } = render(<TvPlayer />)
+    keyDown({ key: 'Escape' })
+    keyDown({ key: 'ArrowRight' })
+
+    expect(container.querySelector('[data-programme="arch"]')!.className).toContain('ring-1')
+    expect(container.querySelector('[data-programme="live"]')!.className).not.toContain('ring-1')
+  })
+
   it('не сбрасывает курсор в списке каналов при ререндере плеера', () => {
     const { rerender } = render(<TvPlayer />)
     keyDown({ key: 'Escape' })
