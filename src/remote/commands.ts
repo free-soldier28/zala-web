@@ -177,6 +177,8 @@ export function executeRemoteCommand(cmd: RemoteCommand, target: RemoteTarget): 
     case 'archive_forward': {
       const a = api()
       if (!a) return { ok: false, error: 'player_not_ready' }
+      // на канале без архива перемотка лишь сменила бы адрес потока
+      if (!a.archiveAvailable) return { ok: false, error: 'archive_unavailable' }
       const raw = Number(cmd.deltaSec ?? 60)
       if (!Number.isFinite(raw) || raw === 0) return { ok: false, error: 'invalid_delta' }
       const delta = action === 'archive_back' ? -Math.abs(raw)
@@ -195,6 +197,7 @@ export function executeRemoteCommand(cmd: RemoteCommand, target: RemoteTarget): 
       const a = api()
       if (!a) return { ok: false, error: 'player_not_ready' }
       if (!a.prog) return { ok: false, error: 'no_programme' }
+      if (!a.archiveAvailable) return { ok: false, error: 'archive_unavailable' }
       a.seekTo(a.prog.start)
       return { ok: true }
     }

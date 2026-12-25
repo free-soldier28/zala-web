@@ -306,6 +306,20 @@ describe('TvPlayer', () => {
     expect(document.querySelector('[data-action="play"]')).toBeTruthy()
   })
 
+  it('на канале без архива ←→ не меняют поток и не показывают плашку', () => {
+    mocks.api = makeApi({ archiveAvailable: false })
+    const { container } = render(<TvPlayer />)
+
+    const left = keyDown({ key: 'ArrowLeft' })
+    expect(left.defaultPrevented).toBe(true)
+    keyDown({ key: 'ArrowRight', repeat: true })
+    keyDown({ key: 'ArrowLeft' })
+    expect(mocks.api?.stepArchive).not.toHaveBeenCalled()
+    // перемотки не было — плашка канала не появляется
+    expect(screen.queryByText('Первый')).toBeNull()
+    expect(container.textContent).not.toContain('↑↓ — переключить канал')
+  })
+
   it('сменой канала сбрасывает панель и показывает плашку нового канала', () => {
     mocks.state.now = makeProgramme('now', Date.now() - 60_000, Date.now() + 60_000, 'Передача')
     const { rerender } = render(<TvPlayer />)

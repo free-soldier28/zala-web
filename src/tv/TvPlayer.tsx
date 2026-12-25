@@ -355,9 +355,16 @@ function TvStage({
       if (panel === 'none') {
         // остальные клавиши на автоповторе не повторяем; ←→ — перемотка
         if (e.repeat && key !== 'left' && key !== 'right') return
-        // перемотка: показываем таймлайн с точкой, чтобы видеть, куда ушло время
-        if (key === 'left') { e.preventDefault(); apiRef.current?.stepArchive(-60); showInfo() }
-        else if (key === 'right') { e.preventDefault(); apiRef.current?.stepArchive(60); showInfo() }
+        // перемотка: показываем таймлайн с точкой, чтобы видеть, куда ушло время.
+        // На канале без архива стрелки ничего не делают, иначе менялся бы адрес
+        // потока (в панели управления и горячих клавишах проверка уже есть)
+        if (key === 'left' || key === 'right') {
+          e.preventDefault()
+          const api = apiRef.current
+          if (!api?.archiveAvailable) return
+          api.stepArchive(key === 'left' ? -60 : 60)
+          showInfo()
+        }
         else if (key === 'ok' || key === 'playpause') { e.preventDefault(); setPanel('controls') }
         // «назад» — самый быстрый путь к списку каналов: одна кнопка с любого пульта
         else if (key === 'back') { e.preventDefault(); setPanel('channels') }

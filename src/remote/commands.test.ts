@@ -168,6 +168,19 @@ describe('executeRemoteCommand — команды управления', () => {
     expect(spies.seekTo).toHaveBeenCalledWith(1000)
   })
 
+  it('на канале без архива не трогает поток командами перемотки', () => {
+    const { api, spies } = makeApi()
+    api.archiveAvailable = false
+    const { target } = makeTarget(api)
+    for (const action of ['step_archive', 'archive_back', 'archive_forward', 'programme_start']) {
+      expect(executeRemoteCommand({ action }, target)).toEqual({ ok: false, error: 'archive_unavailable' })
+    }
+    expect(spies.stepArchive).not.toHaveBeenCalled()
+    expect(spies.seekTo).not.toHaveBeenCalled()
+    // возврат в эфир остаётся доступным — он ничего не меняет в адресе потока
+    expect(executeRemoteCommand({ action: 'live' }, target)).toEqual({ ok: true })
+  })
+
   it('добавляет в избранное текущий или указанный канал', () => {
     const { target, mocks } = makeTarget()
     expect(executeRemoteCommand({ action: 'favorite_add' }, target)).toEqual({ ok: true })
