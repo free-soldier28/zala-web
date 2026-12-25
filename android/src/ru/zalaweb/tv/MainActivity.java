@@ -2,6 +2,7 @@ package ru.zalaweb.tv;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -21,6 +22,9 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import ru.zalaweb.tv.core.AppConfig;
+import ru.zalaweb.tv.core.HostAllowlist;
+
 /**
  * Тонкая WebView-обёртка для zala-web под Android TV.
  *
@@ -30,16 +34,19 @@ import android.webkit.WebViewClient;
  * и отправляет их в страницу как keydown-события, которые понимает
  * телевизионный интерфейс (src/tv/TvPlayer.tsx).
  *
- * Адрес по умолчанию — GitHub Pages; для отладки можно переопределить
- * extra-параметром: am start -n ru.zalaweb.tv/.MainActivity -e url http://...
+ * Адрес по умолчанию и хосты, которым разрешено открываться в WebView, — AppConfig.
+ * Для отладки адрес можно переопределить extra-параметром, но только в
+ * debuggable-сборке:
+ * am start -n ru.zalaweb.tv/.MainActivity -e url http://...
  */
 public class MainActivity extends Activity {
     private static final String TAG = "ZalaTV";
-    private static final String DEFAULT_URL = "https://free-soldier28.github.io/zala-web/";
     private WebView web;
     private LocalControlServer controlServer;
     private DiscoveryResponder discovery;
     private UpdateManager updateManager;
+    /** Хосты, которым разрешена навигация в WebView (см. AppConfig). */
+    private final HostAllowlist allowedHosts = AppConfig.navigationAllowlist();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -70,10 +77,23 @@ public class MainActivity extends Activity {
             WebView.setWebContentsDebuggingEnabled(true);
         }
 
+        // JS-мост ZalaNative доступен любой странице, загруженной в WebView:
+        // открывать можно только свои хосты. Адрес из extra «url» разрешён
+        // debuggable-сборке, иначе стороннее приложение на ТВ открыло бы в
+        // обёртке свой адрес с доступом к мосту
+        final String url = startUrl(getIntent());
+        if (!url.equals(AppConfig.DEFAULT_URL)) allowedHosts.add(HostAllowlist.hostOf(url));
+
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return false;
+                return !allowedHosts.isAllowed(url);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                // true — не загружать: чужой хост, в том числе в iframe и по редиректу
+                return !allowedHosts.isAllowed(request.getUrl().toString());
             }
 
             @Override
@@ -99,10 +119,10 @@ public class MainActivity extends Activity {
 
         setContentView(web);
         if (savedInstanceState == null) {
-            web.loadUrl(startUrl());
+            web.loadUrl(url);
         } else if (web.restoreState(savedInstanceState) == null) {
             // состояние не сохранилось — открываем заново
-            web.loadUrl(startUrl());
+            web.loadUrl(url);
         }
     }
 
@@ -118,15 +138,18 @@ public class MainActivity extends Activity {
 
     /**
      * launchMode="singleTask": повторный запуск уже открытого приложения приходит
-     * сюда. Новый intent заменяет старый; если в нём задан адрес — открываем его,
-     * обычный запуск из лаунчера страницу не перезагружает.
+     * сюда. Новый intent заменяет старый; если в нём задан разрешённый адрес —
+     * открываем его, обычный запуск из лаунчера страницу не перезагружает.
      */
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        String url = intentUrl(intent);
-        if (url != null && web != null) web.loadUrl(url);
+        String url = startUrl(intent);
+        if (web != null && !url.equals(AppConfig.DEFAULT_URL)) {
+            allowedHosts.add(HostAllowlist.hostOf(url));
+            web.loadUrl(url);
+        }
     }
 
     @Override
@@ -226,17 +249,35 @@ public class MainActivity extends Activity {
         runJs("window.__zalaUnpaired && window.__zalaUnpaired()");
     }
 
-    private String startUrl() {
-        String url = intentUrl(getIntent());
-        return url != null ? url : DEFAULT_URL;
+    /**
+     * Какой адрес открыть: extra «url» или адрес по умолчанию. Extra действует
+     * только в debuggable-сборке и только для http(s). Чтение extras чужого
+     * intent (Activity экспортирована) обёрнуто в try: нестандартный тип extra
+     * или чужой Parcelable не должен ронять приложение.
+     */
+    private String startUrl(Intent intent) {
+        String url = debugUrl(intent);
+        return url != null ? url : AppConfig.DEFAULT_URL;
     }
 
-    /** Адрес из extra «url», если он задан (иначе null). */
-    private static String intentUrl(Intent intent) {
-        if (intent == null || !intent.hasExtra("url")) return null;
-        String url = intent.getStringExtra("url");
-        if (url == null || url.isEmpty()) return null;
-        return url;
+    private String debugUrl(Intent intent) {
+        if (!isDebuggable() || intent == null) return null;
+        try {
+            if (!intent.hasExtra("url")) return null;
+            String url = intent.getStringExtra("url");
+            if (url == null) return null;
+            url = url.trim();
+            if (url.isEmpty()) return null;
+            String scheme = HostAllowlist.schemeOf(url);
+            return "http".equals(scheme) || "https".equals(scheme) ? url : null;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    /** Debuggable-сборка (android:debuggable): только ей разрешён адрес из extra. */
+    private boolean isDebuggable() {
+        return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
     }
 
     private void hideSystemUi() {

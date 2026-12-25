@@ -4,6 +4,7 @@
 #
 # Локально:   bash android/build.sh /opt/android-sdk
 # В CI:       KEYSTORE=... KS_PASS=... KS_ALIAS=... VERSION_CODE=... VERSION_NAME=... bash android/build.sh
+#             (без KEYSTORE сборка отладочная: debuggable, адрес из extra «url» разрешён)
 set -euo pipefail
 
 SDK="${1:-${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/opt/android-sdk}}}"
@@ -28,9 +29,14 @@ VER_ARGS=()
 # если в AndroidManifest.xml уже заданы versionCode/versionName
 REPLACE_ARGS=()
 [ ${#VER_ARGS[@]} -gt 0 ] && REPLACE_ARGS=(--replace-version)
+# сборка без ключа (KEYSTORE не задан) — отладочная: помечаем APK как debuggable.
+# Только debuggable-сборке разрешён адрес из extra «url» (см. MainActivity)
+DEBUG_ARGS=()
+[ -z "${KEYSTORE:-}" ] && DEBUG_ARGS=(--debug-mode)
 "$BT/aapt2" link \
   "${REPLACE_ARGS[@]}" \
   "${VER_ARGS[@]}" \
+  "${DEBUG_ARGS[@]}" \
   -o "$OUT/base.apk" \
   -I "$PLATFORM" \
   --manifest "$ROOT/AndroidManifest.xml" \
