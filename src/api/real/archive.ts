@@ -8,12 +8,18 @@ import { cacheRead, cacheWrite } from '../cache'
  */
 const CACHE_KEY = 'archive.v1'
 const CACHE_TTL = 12 * 60 * 60 * 1000
+/**
+ * Замер не удался из-за сети: «архива нет» нельзя запоминать на 12 часов,
+ * иначе один неудачный запрос прячет архив до перезапуска приложения.
+ * Через это время следующий заход на канал перемерит глубину.
+ */
+export const FAILED_CACHE_TTL = 5 * 60 * 1000
 /** Верхняя граница поиска: глубже 50 часов архива не встречалось. */
 const MAX_MINUTES = 50 * 60
 const STEP_MINUTES = 30
 const PROBE_TIMEOUT_MS = 6000
 
-type DepthCache = Record<string, { at: number; sec: number }>
+type DepthCache = Record<string, { at: number; sec: number; failed?: boolean }>
 
 const inflight = new Map<string, Promise<number>>()
 
@@ -29,12 +35,16 @@ function writeCache(next: DepthCache): void {
 export function readArchiveDepth(channelId: string): number | undefined {
   const entry = readCache()[channelId]
   if (!entry) return undefined
-  if (Date.now() - entry.at > CACHE_TTL) return undefined
+  const ttl = entry.failed ? FAILED_CACHE_TTL : CACHE_TTL
+  if (Date.now() - entry.at > ttl) return undefined
   return entry.sec
 }
 
-/** Отдаёт плейлист архива на такую глубину? */
-async function probe(streamUrl: string, offsetSec: number): Promise<boolean> {
+/**
+ * Отдаёт плейлист архива на такую глубину?
+ * null — ответа нет (сеть, таймаут): это не «архива нет», а «не удалось узнать».
+ */
+async function probe(streamUrl: string, offsetSec: number): Promise<boolean | null> {
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS)
   const url = `${streamUrl}${streamUrl.includes('?') ? '&' : '?'}offset=-${offsetSec}`
@@ -48,7 +58,7 @@ async function probe(streamUrl: string, offsetSec: number): Promise<boolean> {
     const res = await fetch(new URL(sub, url).href, { credentials: 'omit', signal: controller.signal })
     return res.ok
   } catch {
-    return false
+    return null
   } finally {
     window.clearTimeout(timer)
   }
@@ -62,21 +72,27 @@ export function measureArchiveDepth(channelId: string, streamUrl: string): Promi
   const running = inflight.get(channelId)
   if (running) return running
 
-  const task = (async () => {
+  const task = (async (): Promise<{ sec: number; failed: boolean }> => {
     // архива нет вовсе — не ищем границу
-    if (!(await probe(streamUrl, 60))) return 0
+    const first = await probe(streamUrl, 60)
+    if (first === null) return { sec: 0, failed: true }
+    if (!first) return { sec: 0, failed: false }
 
     let lo = 1 // минута: архив точно есть
     let hi = MAX_MINUTES
     while (hi - lo > STEP_MINUTES) {
       const mid = Math.round((lo + hi) / 2)
-      if (await probe(streamUrl, mid * 60)) lo = mid
+      const ok = await probe(streamUrl, mid * 60)
+      // сеть отказала посреди поиска: граница известна только снизу —
+      // продолжать запросы нет смысла, результат скоро перемерится
+      if (ok === null) return { sec: lo * 60, failed: true }
+      if (ok) lo = mid
       else hi = mid
     }
-    return lo * 60
+    return { sec: lo * 60, failed: false }
   })()
-    .then((sec) => {
-      writeCache({ ...readCache(), [channelId]: { at: Date.now(), sec } })
+    .then(({ sec, failed }) => {
+      writeCache({ ...readCache(), [channelId]: { at: Date.now(), sec, ...(failed ? { failed: true } : {}) } })
       return sec
     })
     .finally(() => { inflight.delete(channelId) })
