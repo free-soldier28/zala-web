@@ -159,6 +159,80 @@ describe('loadCast — динамическая загрузка SDK', () => {
   })
 })
 
+describe('loadCast — повтор после неудачи', () => {
+  it('после ошибки загрузки скрипта следующее нажатие загружает SDK заново', async () => {
+    const ctx = makeCtx()
+    const { loadCast } = await freshModule()
+    const failed = loadCast()
+    document.head.querySelector('script')!.onerror?.(new Event('error'))
+    await expect(failed).resolves.toBeNull()
+
+    installFramework(ctx)
+    const retry = loadCast()
+    expect(retry).not.toBe(failed)
+    // нерабочий тег прошлой попытки заменён новым
+    const scripts = document.head.querySelectorAll('script')
+    expect(scripts).toHaveLength(1)
+    expect(scripts[0].src).toContain('cast_sender.js')
+
+    castWindow.__onGCastApiAvailable?.(true)
+    await expect(retry).resolves.toBe(ctx)
+    // успех запоминается — повторной загрузки нет
+    expect(loadCast()).toBe(retry)
+    expect(document.head.querySelectorAll('script')).toHaveLength(1)
+  })
+
+  it('после ответа SDK «недоступно» следующее нажатие пробует снова', async () => {
+    const { loadCast } = await freshModule()
+    const first = loadCast()
+    castWindow.__onGCastApiAvailable?.(false)
+    await expect(first).resolves.toBeNull()
+
+    const second = loadCast()
+    expect(second).not.toBe(first)
+    const ctx = makeCtx()
+    installFramework(ctx)
+    castWindow.__onGCastApiAvailable?.(true)
+    await expect(second).resolves.toBe(ctx)
+  })
+
+  it('после ошибки инициализации framework следующее нажатие пробует снова', async () => {
+    ;(window as unknown as { cast: unknown }).cast = {
+      framework: {
+        CastContext: { getInstance: () => { throw new Error('broken cast') } },
+        SessionState: {},
+      },
+    }
+    const { loadCast } = await freshModule()
+    await expect(loadCast()).resolves.toBeNull()
+
+    const ctx = makeCtx()
+    installFramework(ctx)
+    await expect(loadCast()).resolves.toBe(ctx)
+  })
+
+  it('после таймаута следующее нажатие пробует снова', async () => {
+    vi.useFakeTimers()
+    const { loadCast } = await freshModule()
+    const first = loadCast()
+    await vi.advanceTimersByTimeAsync(8000)
+    await expect(first).resolves.toBeNull()
+
+    const second = loadCast()
+    expect(second).not.toBe(first)
+    castWindow.__onGCastApiAvailable?.(false)
+    await expect(second).resolves.toBeNull()
+  })
+
+  it('пока попытка идёт, повторные вызовы ждут её же', async () => {
+    const { loadCast } = await freshModule()
+    const first = loadCast()
+    expect(loadCast()).toBe(first)
+    castWindow.__onGCastApiAvailable?.(false)
+    await expect(first).resolves.toBeNull()
+  })
+})
+
 describe('castChannel', () => {
   it('запускает сессию и передаёт HLS-поток в Default Media Receiver', async () => {
     const loadMedia = vi.fn(async (_request: Parameters<CastSession['loadMedia']>[0]): Promise<unknown> => 'loaded')

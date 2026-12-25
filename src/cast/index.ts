@@ -50,12 +50,14 @@ type CastWindow = Window & {
 }
 
 let pending: Promise<CastContext | null> | null = null
+/** Тег скрипта прошлой попытки: перед новой снимаем, чтобы не копить нерабочие. */
+let script: HTMLScriptElement | null = null
 
 /** Загружает Cast SDK по требованию. null — Cast в этом браузере недоступен. */
 export function loadCast(): Promise<CastContext | null> {
   if (pending) return pending
 
-  pending = new Promise<CastContext | null>((resolve) => {
+  const attempt = new Promise<CastContext | null>((resolve) => {
     const w = window as CastWindow
     let settled = false
     const done = (ctx: CastContext | null) => {
@@ -87,7 +89,8 @@ export function loadCast(): Promise<CastContext | null> {
       else done(null)
     }
 
-    const script = document.createElement('script')
+    script?.remove()
+    script = document.createElement('script')
     script.src = CAST_SDK_URL
     script.async = true
     script.onerror = () => done(null)
@@ -95,6 +98,13 @@ export function loadCast(): Promise<CastContext | null> {
 
     // без Cast-устройств/поддержки не держим кнопку в подвешенном состоянии
     window.setTimeout(() => done(null), 8000)
+  })
+
+  // Неудача не запоминается: иначе одна ошибка загрузки (сеть, блокировка gstatic)
+  // отключала Cast до перезагрузки страницы. Следующее нажатие пробует снова
+  pending = attempt.then((ctx) => {
+    if (ctx === null) pending = null
+    return ctx
   })
 
   return pending
