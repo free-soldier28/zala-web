@@ -198,4 +198,46 @@ describe('executeRemoteCommand — команды управления', () => {
     expect(executeRemoteCommand({ action: 'play' }, target)).toEqual({ ok: false, error: 'player_not_ready' })
     expect(executeRemoteCommand({ action: 'teleport' }, target)).toEqual({ ok: false, error: 'unknown_action' })
   })
+
+  it('без плеера отдаёт команду цели deferCommand, а прочие команды не трогает', () => {
+    const { target } = makeTarget(null)
+    const deferCommand = vi.fn(() => true)
+    target.deferCommand = deferCommand
+    expect(executeRemoteCommand({ action: 'pause' }, target)).toEqual({ ok: true })
+    expect(deferCommand).toHaveBeenCalledWith({ action: 'pause' })
+    expect(executeRemoteCommand({ action: 'volume_up', delta: 0.2 }, target)).toEqual({ ok: true })
+    expect(deferCommand).toHaveBeenLastCalledWith({ action: 'volume_up', delta: 0.2 })
+
+    // команды каналов и языка плеер не требуют
+    expect(executeRemoteCommand({ action: 'channel_next' }, target)).toEqual({ ok: true })
+    expect(executeRemoteCommand({ action: 'language_next' }, target)).toEqual({ ok: true })
+    expect(deferCommand).toHaveBeenCalledTimes(2)
+    // неизвестная команда остаётся неизвестной
+    expect(executeRemoteCommand({ action: 'teleport' }, target)).toEqual({ ok: false, error: 'unknown_action' })
+    expect(deferCommand).toHaveBeenCalledTimes(2)
+  })
+
+  it('если цель не принимает отложенную команду — player_not_ready; при плеере deferCommand не нужен', () => {
+    const { target } = makeTarget(null)
+    target.deferCommand = vi.fn(() => false)
+    expect(executeRemoteCommand({ action: 'play' }, target)).toEqual({ ok: false, error: 'player_not_ready' })
+
+    const ready = makeTarget()
+    ready.target.deferCommand = vi.fn(() => true)
+    expect(executeRemoteCommand({ action: 'play' }, ready.target)).toEqual({ ok: true })
+    expect(ready.api?.togglePlay).toHaveBeenCalledTimes(1)
+    expect(ready.target.deferCommand).not.toHaveBeenCalled()
+  })
+
+  it('«назад» отдаёт экрану; без экрана это неизвестная команда', () => {
+    const { target } = makeTarget()
+    expect(executeRemoteCommand({ action: 'back' }, target)).toEqual({ ok: false, error: 'unknown_action' })
+
+    const back = vi.fn(() => true)
+    target.back = back
+    expect(executeRemoteCommand({ action: 'back' }, target)).toEqual({ ok: true })
+    expect(back).toHaveBeenCalledTimes(1)
+    target.back = vi.fn(() => false)
+    expect(executeRemoteCommand({ action: 'back' }, target)).toEqual({ ok: false, error: 'unknown_action' })
+  })
 })

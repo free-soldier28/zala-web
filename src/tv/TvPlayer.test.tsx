@@ -75,8 +75,8 @@ vi.mock('../store/channels', () => ({
   epgKeyFor: (id: string, d: Date) => `${id}|${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`,
 }))
 
-vi.mock('../remote/useRemoteControl', () => ({
-  useRemoteControl: (target: Record<string, unknown>) => { mocks.remoteTarget = target },
+vi.mock('../remote/tvScreen', () => ({
+  useRemoteScreen: (screen: Record<string, unknown>) => { mocks.remoteTarget = screen },
 }))
 
 vi.mock('../components/player/VideoPlayer', () => ({
@@ -604,38 +604,43 @@ describe('TvPlayer', () => {
     expect(mocks.setChannel).not.toHaveBeenCalled()
   })
 
-  it('передаёт в remote control актуальные колбэки и каналы без взрослых', () => {
+  it('регистрирует экран плеера для удалённого управления: обработчики те же, что у пульта', () => {
     render(<TvPlayer />)
-    const target = mocks.remoteTarget as {
-      channels: Channel[]
-      current: Channel
+    const screen = mocks.remoteTarget as {
       selectChannel(c: Channel): void
       stepChannel(d: 1 | -1): void
       getApi(): PlayerApi | null
-      getLanguage(): string
-      setLanguage(lang: 'ru' | 'en' | 'be'): void
-      isFavorite(id: string): boolean
-      addFavorite(id: string): void
-      removeFavorite(id: string): void
+      back(): void
     }
-    expect(target.channels).toEqual([mocks.ch1, mocks.ch2, mocks.ch3])
-    expect(target.current).toBe(mocks.ch1)
-    expect(target.getApi()).toBe(mocks.api)
-    expect(target.getLanguage()).toBe('ru')
-    target.setLanguage('en')
-    expect(useLang.getState().lang).toBe('en')
-    target.setLanguage('ru')
+    expect(screen.getApi()).toBe(mocks.api)
 
-    expect(target.isFavorite('ch1')).toBe(false)
-    target.addFavorite('ch1')
-    expect(target.isFavorite('ch1')).toBe(true)
-    target.removeFavorite('ch1')
-    expect(target.isFavorite('ch1')).toBe(false)
-
-    target.selectChannel(mocks.ch2 as unknown as Channel)
+    screen.selectChannel(mocks.ch2 as unknown as Channel)
     expect(mocks.setChannel).toHaveBeenCalledWith('ch2', null, true)
-    target.stepChannel(-1)
+
+    screen.stepChannel(-1)
     expect(mocks.setChannel).toHaveBeenLastCalledWith('ch3', null, true)
+  })
+
+  it('«назад» из удалённого управления идёт тем же разбором, что и кнопка пульта', () => {
+    const remoteBack = () => {
+      const back = (mocks.remoteTarget as { back(): void }).back
+      act(() => back())
+    }
+    render(<TvPlayer />)
+
+    // на чистом видео — список каналов, в панели — закрыть панель
+    remoteBack()
+    expect(screen.getByRole('dialog', { name: 'Список каналов' })).toBeTruthy()
+    remoteBack()
+    expect(screen.queryByRole('dialog', { name: 'Список каналов' })).toBeNull()
+
+    // набор номера «назад» отменяет, а не открывает список
+    keyDown({ key: '3' })
+    expect(screen.getByText('3')).toBeTruthy()
+    remoteBack()
+    expect(screen.queryByText('3')).toBeNull()
+    expect(screen.queryByRole('dialog', { name: 'Список каналов' })).toBeNull()
+    expect(mocks.setChannel).not.toHaveBeenCalled()
   })
 
   it('в меню работает навигация, смена языка и темы', () => {

@@ -27,8 +27,15 @@ export interface RemoteTarget {
   selectChannel(channel: Channel): void
   /** шаг по списку каналов: 1 — следующий, -1 — предыдущий */
   stepChannel(delta: 1 | -1): void
-  /** текущее API плеера (может быть null, пока плеер не отрисован) */
+  /** текущий API плеера (может быть null, пока плеер не отрисован) */
   getApi(): PlayerApi | null
+  /**
+   * Плеер сейчас не показан (например, открыта программа передач): запомнить
+   * команду до его появления; true — команда принята в очередь.
+   */
+  deferCommand?(cmd: RemoteCommand): boolean
+  /** «назад» на текущем экране; false — обрабатывать нечего */
+  back?(): boolean
   getLanguage(): Lang
   setLanguage(lang: Lang): void
   isFavorite(channelId: string): boolean
@@ -42,6 +49,12 @@ export interface RemoteResult {
 }
 
 const LANG_CYCLE: Lang[] = ['ru', 'en', 'be']
+
+/** Команды, которым нужен плеер на экране. */
+const PLAYER_ACTIONS = new Set([
+  'play', 'pause', 'play_pause', 'mute', 'mute_toggle', 'volume_up', 'volume_down', 'volume_set',
+  'step_archive', 'archive_back', 'archive_forward', 'live', 'programme_start',
+])
 
 function normalizeName(value: string): string {
   return String(value ?? '')
@@ -93,6 +106,10 @@ export function findRemoteChannel(
 export function executeRemoteCommand(cmd: RemoteCommand, target: RemoteTarget): RemoteResult {
   const action = String(cmd?.action ?? '')
   const api = () => target.getApi()
+
+  // плеер не показан (страница программы, диагностика): команду ему выполним,
+  // когда он вернётся на экран
+  if (PLAYER_ACTIONS.has(action) && !api() && target.deferCommand?.(cmd)) return { ok: true }
 
   switch (action) {
     case 'channel': {
@@ -211,6 +228,8 @@ export function executeRemoteCommand(cmd: RemoteCommand, target: RemoteTarget): 
       target.setLanguage(LANG_CYCLE[(i + 1) % LANG_CYCLE.length])
       return { ok: true }
     }
+    case 'back':
+      return target.back?.() ? { ok: true } : { ok: false, error: 'unknown_action' }
     default:
       return { ok: false, error: 'unknown_action' }
   }

@@ -4,14 +4,13 @@ import { useCurrentChannel } from '../hooks/useCurrentChannel'
 import { usePlayer } from '../store/player'
 import { useChannels } from '../store/channels'
 import { VideoPlayer, type PlayerApi } from '../components/player/VideoPlayer'
-import { useT, fmtTime, useLang } from '../i18n'
-import { useFavorites } from '../store/favorites'
-import { useRemoteControl } from '../remote/useRemoteControl'
+import { useT, fmtTime } from '../i18n'
+import { useRemoteScreen } from '../remote/tvScreen'
 import { tvDigit, tvKey } from './keys'
 import { appendChannelDigit, findChannelByNumber } from './digits'
 import { createHoldRepeater } from './holdRepeat'
-import { cycleIndex, dispatchArrow } from './nav'
-import { pickChannel } from './playback'
+import { dispatchArrow } from './nav'
+import { pickChannel, stepChannelIn } from './playback'
 import { timelineFor } from './timeline'
 import { TimelineBar } from './TimelineBar'
 import { InfoCard } from './InfoCard'
@@ -66,10 +65,8 @@ export function TvPlayer() {
   }, [infoUntil])
 
   /** ↑↓ по списку каналов с сохранением правил запоминания. */
-  const stepChannel = useCallback((delta: number) => {
-    if (channels.length < 2) return
-    const idx = channels.findIndex((c) => c.id === channel?.id)
-    const target = channels[cycleIndex(channels.length, Math.max(0, idx), delta)]
+  const stepChannel = useCallback((delta: 1 | -1) => {
+    const target = stepChannelIn(channels, channel?.id, delta)
     if (target) pickChannel(target, setChannel)
   }, [channels, channel?.id, setChannel])
 
@@ -164,19 +161,20 @@ function TvStage({
   const apiRef = useRef<PlayerApi | null>(null)
   const fullscreenRef = useRef(false)
 
-  // Управление с Алисы/API: подключение только если в localStorage есть
-  // адрес сервера и токен устройства (задаются ссылкой ?control=&token=).
-  useRemoteControl({
-    channels,
-    current: channel,
+  // «назад» из удалённого управления проходит тот же разбор клавиш, что и
+  // кнопка пульта: открытые окна, набор номера и панели обрабатываются одинаково
+  const keyHandlerRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  const pressBack = useCallback(() => {
+    keyHandlerRef.current(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+  }, [])
+
+  // Управление с Алисы/API подключено на уровне App и не размонтируется на
+  // странице программы; экран плеера отдаёт ему свои обработчики и API плеера
+  useRemoteScreen({
     selectChannel,
     stepChannel,
     getApi: () => apiRef.current,
-    getLanguage: () => useLang.getState().lang,
-    setLanguage: (lang) => useLang.getState().setLang(lang),
-    isFavorite: (id) => useFavorites.getState().has(id),
-    addFavorite: (id) => useFavorites.getState().add(id),
-    removeFavorite: (id) => useFavorites.getState().remove(id),
+    back: pressBack,
   })
   const [numberInput, setNumberInput] = useState('')
   const [pairingOpen, setPairingOpen] = useState(false)
@@ -386,6 +384,7 @@ function TvStage({
     }
     window.addEventListener('keydown', onKey)
     window.addEventListener('keyup', onKeyUp)
+    keyHandlerRef.current = onKey
     return () => {
       window.removeEventListener('keydown', onKey)
       window.removeEventListener('keyup', onKeyUp)

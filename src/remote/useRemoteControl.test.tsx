@@ -211,6 +211,34 @@ describe('useRemoteControl — нативный мост Android TV', () => {
     expect(bridge.reportState).toHaveBeenCalledTimes(2)
   })
 
+  it('отдаёт каталог заново, когда список каналов изменился после подключения', () => {
+    m.getNativeBridge.mockReturnValue(bridge)
+    const target = makeTarget()
+    const { rerender } = renderHook(({ t }) => useRemoteControl(t), { initialProps: { t: target } })
+    expect(bridge.reportCatalog).toHaveBeenCalledTimes(1)
+
+    // подключение живёт на уровне App и монтируется раньше загрузки каналов
+    const grown = [...target.channels, makeChannel('ch-3')]
+    rerender({ t: makeTarget({ channels: grown, current: grown[0] }) })
+    expect(bridge.reportCatalog).toHaveBeenCalledTimes(2)
+    expect(m.catalogPayload).toHaveBeenLastCalledWith(grown)
+
+    // тот же список в новом массиве — повторного отчёта нет
+    rerender({ t: makeTarget({ channels: [...grown], current: grown[0] }) })
+    expect(bridge.reportCatalog).toHaveBeenCalledTimes(2)
+  })
+
+  it('возвращает функцию досылки состояния и убирает её при размонтировании', () => {
+    m.getNativeBridge.mockReturnValue(bridge)
+    const { result, unmount } = renderHook(() => useRemoteControl(makeTarget()))
+    expect(bridge.reportState).toHaveBeenCalledTimes(1)
+    act(() => result.current.report())
+    expect(bridge.reportState).toHaveBeenCalledTimes(2)
+    unmount()
+    act(() => result.current.report())
+    expect(bridge.reportState).toHaveBeenCalledTimes(2)
+  })
+
   it('после размонтирования отложенный отчёт не отправляется', () => {
     m.getNativeBridge.mockReturnValue(bridge)
     const target = makeTarget()
@@ -282,6 +310,21 @@ describe('useRemoteControl — браузерный SSE', () => {
     act(() => es.emit('hello'))
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('при изменении списка каналов заново отправляет каталог', () => {
+    const target = makeTarget()
+    const { rerender } = renderHook(({ t }) => useRemoteControl(t), { initialProps: { t: target } })
+    MockEventSource.instances[0].onopen?.(new Event('open'))
+    fetchMock.mockClear()
+
+    const grown = [...target.channels, makeChannel('ch-3')]
+    rerender({ t: makeTarget({ channels: grown, current: grown[0] }) })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(String(fetchMock.mock.calls[0][0])).toBe('https://control.example.com/api/v1/zala/device/catalog')
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+      channels: [{ id: 'ch-1' }, { id: 'ch-2' }, { id: 'ch-3' }],
+    })
   })
 
   it('исполняет JSON-команду и шлёт состояние дважды', () => {

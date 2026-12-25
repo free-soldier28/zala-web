@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { loadControlConfig } from './config'
 import { executeRemoteCommand, type RemoteCommand, type RemoteTarget } from './commands'
 import { bindNativeCommandHandler, getNativeBridge } from './native'
@@ -12,6 +12,11 @@ import {
   STATE_PATH,
 } from './transport'
 
+/** Императивная часть подключения: дослать состояние серверу (например, после отложенной команды). */
+export interface RemoteControlHandle {
+  report(): void
+}
+
 /**
  * Подключение ТВ-плеера к управлению:
  * - в Android TV APK — через JS-мост window.ZalaNative и локальный сервер
@@ -19,7 +24,7 @@ import {
  * - в обычном браузере — исходящее SSE-подключение к аддону по адресу и
  *   токену из localStorage / ссылки ?control=&token=.
  */
-export function useRemoteControl(target: RemoteTarget): void {
+export function useRemoteControl(target: RemoteTarget): RemoteControlHandle {
   const targetRef = useRef(target)
   targetRef.current = target
 
@@ -31,12 +36,20 @@ export function useRemoteControl(target: RemoteTarget): void {
 
   // отчёт о состоянии при смене канала (чтобы аддон/Алиса видели актуальный канал сразу)
   const reportRef = useRef<() => void>(() => {})
+  // каталог каналов: хук монтируется раньше, чем каналы приходят из сети,
+  // поэтому при изменении списка его нужно отдать заново
+  const catalogRef = useRef<() => void>(() => {})
   const onlineRef = useRef(false)
   const currentId = target.current?.id
   useEffect(() => {
     if (!currentId || !onlineRef.current) return
     reportRef.current()
   }, [currentId])
+  const catalogKey = target.channels.map((c) => `${c.id}:${c.number}:${c.name}`).join('|')
+  useEffect(() => {
+    if (!catalogKey || !onlineRef.current) return
+    catalogRef.current()
+  }, [catalogKey])
 
   // ── Android TV APK: локальный сервер на ТВ, команды приходят через JS-мост ──
   useEffect(() => {
@@ -69,6 +82,7 @@ export function useRemoteControl(target: RemoteTarget): void {
     }
 
     reportRef.current = reportState
+    catalogRef.current = reportCatalog
     onlineRef.current = true
     const unbind = bindNativeCommandHandler(onCommand)
     reportCatalog()
@@ -79,6 +93,7 @@ export function useRemoteControl(target: RemoteTarget): void {
       closed = true
       onlineRef.current = false
       reportRef.current = () => {}
+      catalogRef.current = () => {}
       unbind()
       window.clearInterval(timer)
     }
@@ -113,6 +128,7 @@ export function useRemoteControl(target: RemoteTarget): void {
       post(CATALOG_PATH, catalogPayload(t.channels))
     }
     reportRef.current = reportState
+    catalogRef.current = reportCatalog
 
     const onHello = () => {
       onlineRef.current = true
@@ -154,6 +170,7 @@ export function useRemoteControl(target: RemoteTarget): void {
       closed = true
       onlineRef.current = false
       reportRef.current = () => {}
+      catalogRef.current = () => {}
       if (stateTimer !== undefined) window.clearInterval(stateTimer)
       if (source) {
         source.removeEventListener('hello', onHello)
@@ -162,4 +179,7 @@ export function useRemoteControl(target: RemoteTarget): void {
       }
     }
   }, [])
+
+  const report = useCallback(() => reportRef.current(), [])
+  return useMemo(() => ({ report }), [report])
 }

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePlayer } from '../store/player'
-import { pickChannel, playChannelFrom, setTimeshiftFor } from './playback'
+import { pickChannel, playChannelFrom, setTimeshiftFor, stepChannelIn } from './playback'
 
 describe('pickChannel — выбор канала из списка и шагом ↑↓', () => {
   beforeEach(() => {
@@ -35,5 +35,27 @@ describe('pickChannel — выбор канала из списка и шаго�
     expect(usePlayer.getState().timeshiftStart).toBe(999)
     setTimeshiftFor(null)
     expect(usePlayer.getState().timeshiftStart).toBeNull()
+  })
+})
+
+describe('stepChannelIn — шаг по списку каналов для ↑↓ и команд next/prev', () => {
+  const list = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+
+  it('ходит по кругу в обе стороны', () => {
+    expect(stepChannelIn(list, 'a', 1)?.id).toBe('b')
+    expect(stepChannelIn(list, 'b', -1)?.id).toBe('a')
+    expect(stepChannelIn(list, 'c', 1)?.id).toBe('a')
+    expect(stepChannelIn(list, 'a', -1)?.id).toBe('c')
+  })
+
+  it('неизвестный или отсутствующий текущий канал считается первым', () => {
+    expect(stepChannelIn(list, 'missing', 1)?.id).toBe('b')
+    expect(stepChannelIn(list, null, -1)?.id).toBe('c')
+    expect(stepChannelIn(list, undefined, 1)?.id).toBe('b')
+  })
+
+  it('не переключает в пустом и одноканальном списке', () => {
+    expect(stepChannelIn([], null, 1)).toBeUndefined()
+    expect(stepChannelIn([{ id: 'only' }], 'only', 1)).toBeUndefined()
   })
 })
