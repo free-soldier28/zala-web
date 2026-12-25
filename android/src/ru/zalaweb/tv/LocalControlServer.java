@@ -56,7 +56,8 @@ public class LocalControlServer {
     private String pairingCode;
     private long pairingSetAt;
     private int pairAttempts;
-    private String controlToken;
+    /** Пишется под synchronized(this), читается без блокировки (authorized). */
+    private volatile String controlToken;
     private volatile String stateJson = "{}";
     private volatile String catalogJson = "{\"channels\":[]}";
 
