@@ -13,11 +13,14 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+
+import ru.zalaweb.tv.core.BoundedExecutor;
+import ru.zalaweb.tv.core.ClientAddressPolicy;
+import ru.zalaweb.tv.core.PairingGuard;
 
 /**
  * Локальный HTTP-сервер на телевизоре для аддона Home Assistant.
@@ -32,15 +35,18 @@ import java.util.UUID;
  *   POST /command — команда плееру (передаётся в страницу через JS-мост)
  *   POST /unpair  — забыть токен
  *
- * Входящие соединения принимаются только с локальной сети; порт 8788
- * (если занят — свободный, он сообщается в /info и UDP-ответе).
+ * Входящие соединения принимаются только с локальной сети (см. ClientAddressPolicy);
+ * порт 8788 (если занят — свободный, он сообщается в /info и UDP-ответе).
  */
 public class LocalControlServer {
     private static final String TAG = "ZalaControl";
     private static final int DEFAULT_PORT = 8788;
-    /** Временный код действует 10 минут и только пока окно открыто на ТВ. */
-    private static final long PAIRING_TTL_MS = 10 * 60 * 1000L;
-    private static final int MAX_PAIR_ATTEMPTS = 5;
+    /** Одновременно обрабатывается не больше стольких соединений; лишние отклоняются. */
+    private static final int MAX_WORKERS = 8;
+    /** Сколько соединений ждут свободного обработчика, прежде чем новые начнут отклоняться. */
+    private static final int MAX_QUEUE = 16;
+    /** Пауза после ошибки accept, чтобы не крутиться вплотную (например, при исчерпании дескрипторов). */
+    private static final long ACCEPT_RETRY_MS = 500L;
     private static final int MAX_BODY = 1024 * 1024;
 
     private final MainActivity activity;
@@ -51,12 +57,12 @@ public class LocalControlServer {
     private ServerSocket serverSocket;
     private Thread acceptThread;
     private volatile boolean running;
+    private BoundedExecutor workers;
 
     private volatile int port;
-    private String pairingCode;
-    private long pairingSetAt;
-    private int pairAttempts;
-    /** Пишется под synchronized(this), читается без блокировки (authorized). */
+    /** Срок действия и попытки кода сопряжения — в PairingGuard. */
+    private final PairingGuard pairing = new PairingGuard();
+    /** Пишется под synchronized(this), читается без блокировки (authorized, isPaired). */
     private volatile String controlToken;
     private volatile String stateJson = "{}";
     private volatile String catalogJson = "{\"channels\":[]}";
@@ -95,6 +101,7 @@ public class LocalControlServer {
             running = false;
             return;
         }
+        workers = new BoundedExecutor(MAX_WORKERS, MAX_QUEUE, "zala-control-conn");
         acceptThread = new Thread(new Runnable() {
             @Override public void run() { acceptLoop(); }
         }, "zala-control-http");
@@ -107,6 +114,7 @@ public class LocalControlServer {
         running = false;
         try { if (serverSocket != null) serverSocket.close(); } catch (IOException ignored) { }
         if (acceptThread != null) acceptThread.interrupt();
+        if (workers != null) workers.shutdownNow();
     }
 
     public int getPort() { return port; }
@@ -114,25 +122,15 @@ public class LocalControlServer {
     public String getDeviceName() { return deviceName; }
 
     public synchronized void setPairingCode(String code) {
-        String c = code == null ? "" : code.trim();
-        if (!c.matches("\\d{4,12}")) {
-            pairingCode = null;
-            pairingSetAt = 0;
-            return;
-        }
-        pairingCode = c;
-        pairingSetAt = System.currentTimeMillis();
-        pairAttempts = 0;
+        pairing.set(code, System.currentTimeMillis());
     }
 
     public synchronized void clearPairingCode() {
-        pairingCode = null;
-        pairingSetAt = 0;
-        pairAttempts = 0;
+        pairing.clear();
     }
 
-    public synchronized boolean isPairingActive() {
-        return activeCodeLocked() != null;
+    public boolean isPairingActive() {
+        return pairing.active(System.currentTimeMillis()) != null;
     }
 
     public synchronized boolean isPaired() {
@@ -155,28 +153,47 @@ public class LocalControlServer {
         } catch (Exception ignored) { }
     }
 
-    private String activeCodeLocked() {
-        if (pairingCode == null) return null;
-        if (System.currentTimeMillis() - pairingSetAt > PAIRING_TTL_MS) {
-            pairingCode = null;
-            pairingSetAt = 0;
-            return null;
-        }
-        return pairingCode;
-    }
-
     private void acceptLoop() {
         while (running) {
+            final Socket socket;
             try {
-                final Socket socket = serverSocket.accept();
-                Thread worker = new Thread(new Runnable() {
-                    @Override public void run() { handleClient(socket); }
-                }, "zala-control-conn");
-                worker.setDaemon(true);
-                worker.start();
+                socket = serverSocket.accept();
             } catch (IOException e) {
                 if (!running) break;
+                // не крутиться вплотную на каждой ошибке accept
+                pause(ACCEPT_RETRY_MS);
+                continue;
             }
+            // управление только из своей сети: глобальный адрес отклоняется,
+            // его запрос даже не читается
+            final boolean allowed = ClientAddressPolicy.isAllowed(socket.getInetAddress());
+            final boolean accepted = workers.execute(new Runnable() {
+                @Override public void run() {
+                    try {
+                        if (allowed) {
+                            handleClient(socket);
+                        } else {
+                            respond(socket.getOutputStream(), 403, "Forbidden", "{\"ok\":false,\"error\":\"forbidden\"}");
+                        }
+                    } catch (IOException ignored) {
+                    } finally {
+                        try { socket.close(); } catch (IOException ignored) { }
+                    }
+                }
+            });
+            if (!accepted) {
+                // все обработчики и очередь заняты: соединение закрываем без ответа,
+                // аддон повторит запрос позже
+                try { socket.close(); } catch (IOException ignored) { }
+            }
+        }
+    }
+
+    private static void pause(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -279,27 +296,22 @@ public class LocalControlServer {
             return;
         }
         synchronized (this) {
-            String active = activeCodeLocked();
-            if (active == null) {
+            PairingGuard.Result result = pairing.verify(code, System.currentTimeMillis());
+            if (result == PairingGuard.Result.CLOSED) {
                 respond(out, 409, "Conflict", "{\"ok\":false,\"error\":\"pairing_closed\"}");
                 return;
             }
-            if (pairAttempts >= MAX_PAIR_ATTEMPTS) {
-                pairingCode = null;
+            if (result == PairingGuard.Result.EXHAUSTED) {
                 respond(out, 403, "Forbidden", "{\"ok\":false,\"error\":\"too_many_attempts\"}");
                 return;
             }
-            boolean match = constantTimeEquals(active, code);
-            if (!match) {
-                pairAttempts++;
+            if (result == PairingGuard.Result.MISMATCH) {
                 respond(out, 403, "Forbidden", "{\"ok\":false,\"error\":\"invalid_code\"}");
                 return;
             }
+            // код верный и погашен — запоминаем постоянный токен
             controlToken = token;
             prefs.edit().putString("token", token).apply();
-            pairingCode = null;
-            pairingSetAt = 0;
-            pairAttempts = 0;
         }
         activity.notifyPaired();
         respond(out, 200, "OK", "{\"ok\":true}");
@@ -325,9 +337,7 @@ public class LocalControlServer {
     private void handleUnpair(OutputStream out) throws IOException {
         synchronized (this) {
             controlToken = null;
-            pairingCode = null;
-            pairingSetAt = 0;
-            pairAttempts = 0;
+            pairing.clear();
             prefs.edit().remove("token").apply();
         }
         activity.notifyUnpaired();
@@ -342,19 +352,11 @@ public class LocalControlServer {
         String prefix = "bearer ";
         if (auth.length() <= prefix.length() || !auth.substring(0, prefix.length()).equalsIgnoreCase(prefix)) return false;
         String got = auth.substring(prefix.length()).trim();
-        return constantTimeEquals(token, got);
+        return PairingGuard.constantTimeEquals(token, got);
     }
 
     private void unauthorized(OutputStream out) throws IOException {
         respond(out, 401, "Unauthorized", "{\"ok\":false,\"error\":\"unauthorized\"}");
-    }
-
-    private static boolean constantTimeEquals(String a, String b) {
-        if (a == null || b == null) return false;
-        byte[] x = a.getBytes(StandardCharsets.UTF_8);
-        byte[] y = b.getBytes(StandardCharsets.UTF_8);
-        if (x.length != y.length) return false;
-        return MessageDigest.isEqual(x, y);
     }
 
     private static String readLine(InputStream in) throws IOException {
