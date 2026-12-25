@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Programme } from '../../api'
 import { VideoPlayer, type PlayerApi } from './VideoPlayer'
+import { RECOVERY_PLAYING_MS, STREAM_RETRY_DELAYS_MS } from './streamRetry'
 
 const hlsMock = vi.hoisted(() => {
   type Listener = (...args: unknown[]) => void
@@ -86,8 +87,18 @@ function setupMedia(video: HTMLVideoElement, init: Partial<MediaState> = {}) {
     state.paused = false
     return Promise.resolve()
   }
-  const play = vi.fn(() => playImpl())
-  const pause = vi.fn(() => { state.paused = true })
+  const play = vi.fn(() => {
+    const was = state.paused
+    const result = playImpl()
+    // как в настоящем элементе: play() на поставленном на паузу видео стреляет событие play
+    if (was && !state.paused) video.dispatchEvent(new Event('play'))
+    return result
+  })
+  const pause = vi.fn(() => {
+    if (state.paused) return
+    state.paused = true
+    video.dispatchEvent(new Event('pause'))
+  })
 
   Object.defineProperty(video, 'paused', { configurable: true, get: () => state.paused })
   Object.defineProperty(video, 'currentTime', {
@@ -180,6 +191,48 @@ async function manifestParsed() {
   await emitHls('MANIFEST_PARSED')
 }
 
+// --- помощники сценариев автоповтора (fake timers: паузы повтора и отсчёт восстановления) ---
+
+/** Дождаться динамического import('hls.js') и создания экземпляра hls. */
+async function settle() {
+  await act(async () => {
+    await Promise.resolve()
+    await vi.dynamicImportSettled()
+    await Promise.resolve()
+  })
+}
+
+function advance(ms: number) {
+  act(() => { vi.advanceTimersByTime(ms) })
+}
+
+/** Поток запущен: hls создан, манифест загружен, play() вызван (событие play). */
+async function startStream() {
+  await settle()
+  await emitHls('MANIFEST_PARSED')
+}
+
+/** Фатальная ошибка уже после манифеста (fragLoadError, levelLoadError…). */
+async function failStream(details = 'fragLoadError') {
+  await emitHls('ERROR', { fatal: true, type: 'networkError', details })
+}
+
+/** Позиция воспроизведения продвинулась (событие timeupdate). */
+function tick(video: HTMLVideoElement, media: ReturnType<typeof setupMedia>, sec: number) {
+  media.state.currentTime = sec
+  fireMedia(video, 'timeupdate')
+}
+
+/** Подавить диагностические логи плеера в сценариях сбоев. */
+let quiet: Array<{ mockRestore(): void }> = []
+function silenceLogs() {
+  quiet = [
+    vi.spyOn(console, 'warn').mockImplementation(() => {}),
+    vi.spyOn(console, 'error').mockImplementation(() => {}),
+    vi.spyOn(console, 'info').mockImplementation(() => {}),
+  ]
+}
+
 describe('VideoPlayer', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -197,6 +250,8 @@ describe('VideoPlayer', () => {
   afterEach(() => {
     cleanup()
     vi.useRealTimers()
+    quiet.forEach((spy) => spy.mockRestore())
+    quiet = []
     uninstallReceiverProps()
     Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null })
   })
@@ -221,12 +276,13 @@ describe('VideoPlayer', () => {
 
     await act(async () => { hls.emit('MANIFEST_PARSED') })
     expect(media.state.muted).toBe(false)
-    expect(media.play).toHaveBeenCalled()
+    expect(media.play).toHaveBeenCalledTimes(1)
     expect(container.querySelector('.animate-spin')).toBeNull()
     expect(container.textContent).toContain('Канал')
     expect(container.textContent).toContain('Сейчас')
-    // статус ready, но playing=false — центральная кнопка Play
-    expect(container.innerHTML).toContain('M8 5v14l11-7z')
+    // play() вызван и элемент сообщил событием play — центральной кнопки Play нет
+    expect(container.innerHTML).not.toContain('M8 5v14l11-7z')
+    expect(screen.getByRole('button', { name: 'Пауза' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Транслировать на телевизор' })).toBeNull()
 
     unmount()
@@ -682,14 +738,15 @@ describe('VideoPlayer', () => {
     hlsMock.isSupported.mockReturnValue(false)
     const { container, video, media } = await renderPlayer({ forceLive: false }, { canPlay: 'maybe', duration: 100 })
     await waitFor(() => expect(media.play).toHaveBeenCalled())
-    expect(screen.getByRole('button', { name: 'Играть' })).toBeTruthy()
-
-    fireMedia(video, 'play')
+    // play() уже вызван — элемент сообщил об этом событием play, кнопка показывает «Пауза»
     expect(screen.getByRole('button', { name: 'Пауза' })).toBeTruthy()
     expect(container.innerHTML).not.toContain('M8 5v14l11-7z')
 
     fireMedia(video, 'pause')
     expect(screen.getByRole('button', { name: 'Играть' })).toBeTruthy()
+
+    fireMedia(video, 'play')
+    expect(screen.getByRole('button', { name: 'Пауза' })).toBeTruthy()
 
     // Клик по контейнеру — play/pause
     const root = container.firstElementChild as HTMLElement
@@ -1009,5 +1066,265 @@ describe('VideoPlayer', () => {
     await act(async () => { fireEvent.click(castButton) })
     await waitFor(() => expect(receiver.remote?.prompt).toHaveBeenCalled())
     expect(media.state.src).toBe('')
+  })
+
+  // --- автоповтор потока и подтверждение восстановления (fake timers) ---
+
+  /** Рендер с доступом к API плеера (api() всегда отдаёт актуальный объект). */
+  async function renderWithApi(props: Record<string, unknown> = {}, mediaInit: Partial<MediaState> = {}) {
+    let api!: PlayerApi
+    const capture = (a: PlayerApi) => { api = a; return null }
+    const utils = await renderPlayer({ ...props, children: capture }, mediaInit)
+    /** Сменить поток, сохранив доступ к API. */
+    const switchStream = async (src: string, title: string) => {
+      await act(async () => {
+        utils.rerender(<VideoPlayer src={src} title={title}>{capture}</VideoPlayer>)
+      })
+      await settle()
+    }
+    return { ...utils, api: () => api, switchStream }
+  }
+
+  it('ошибки после манифеста исчерпывают попытки и показывают экран ошибки, а не повторяются бесконечно', async () => {
+    vi.useFakeTimers()
+    silenceLogs()
+    const { container, api } = await renderWithApi()
+    await startStream()
+    expect(api().playing).toBe(true)
+
+    for (const [i, delay] of STREAM_RETRY_DELAYS_MS.entries()) {
+      await failStream()
+      // во время повтора поток не играет, статус — загрузка
+      expect(api().playing).toBe(false)
+      expect(api().status).toBe('loading')
+      expect(api().streamRetries).toBe(i + 1)
+      expect(container.querySelector('.animate-spin')).toBeTruthy()
+      expect(screen.queryByText('Поток недоступен')).toBeNull()
+
+      advance(delay)
+      await startStream()
+      // поток перезапущен и play() вызван, но это не восстановление: счётчик не сброшен
+      expect(hlsMock.instances).toHaveLength(i + 2)
+      expect(api().status).toBe('ready')
+      expect(api().playing).toBe(true)
+      expect(api().streamRetries).toBe(i + 1)
+      expect(api().streamRecoveredAt).toBeNull()
+      expect(api().streamError).toContain('fragLoadError')
+    }
+
+    await failStream()
+    expect(api().status).toBe('error')
+    expect(api().playing).toBe(false)
+    expect(screen.getByText('Поток недоступен')).toBeTruthy()
+    expect(container.querySelector('.animate-spin')).toBeNull()
+
+    // новых перезапусков нет
+    advance(120_000)
+    expect(hlsMock.instances).toHaveLength(STREAM_RETRY_DELAYS_MS.length + 1)
+    expect(api().streamRetries).toBe(STREAM_RETRY_DELAYS_MS.length + 1)
+  })
+
+  it('подтверждает восстановление только реальным воспроизведением и тогда очищает диагностику', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T12:00:00Z'))
+    silenceLogs()
+    const { video, media, api } = await renderWithApi()
+    await startStream()
+    await failStream('levelLoadError')
+    const errorAt = Date.now()
+    expect(api().streamErrorAt).toBe(errorAt)
+
+    advance(STREAM_RETRY_DELAYS_MS[0])
+    await startStream()
+    // поток перезагружен и play() вызван — но восстановление ещё не подтверждено
+    expect(api().status).toBe('ready')
+    expect(api().playing).toBe(true)
+    expect(api().streamRetries).toBe(1)
+    expect(api().streamError).toBe('example.test networkError levelLoadError')
+    expect(api().streamErrorAt).toBe(errorAt)
+    expect(api().streamRecoveredAt).toBeNull()
+
+    // отсчёт позиции ведётся от первого timeupdate после перезапуска
+    tick(video, media, 0)
+    // 4 секунды воспроизведения — мало
+    for (let sec = 1; sec < 5; sec++) tick(video, media, sec)
+    expect(api().streamRecoveredAt).toBeNull()
+
+    tick(video, media, 5)
+    expect(api().streamRecoveredAt).toBe(Date.now())
+    expect(api().streamRetries).toBe(0)
+    expect(api().streamError).toBeNull()
+    expect(api().streamErrorAt).toBeNull()
+
+    // после подтверждения новая ошибка снова считается с первой попытки
+    await failStream()
+    expect(api().streamRetries).toBe(1)
+  })
+
+  it('подтверждает восстановление по 10 секундам воспроизведения, а пауза снимает этот отсчёт', async () => {
+    vi.useFakeTimers()
+    silenceLogs()
+    const { video, api } = await renderWithApi()
+    await startStream()
+    await failStream()
+    advance(STREAM_RETRY_DELAYS_MS[0])
+    await startStream()
+
+    // позиция не меняется (timeupdate нет) — остаётся отсчёт непрерывного воспроизведения
+    advance(RECOVERY_PLAYING_MS - 1)
+    expect(api().streamRecoveredAt).toBeNull()
+
+    fireMedia(video, 'pause')
+    advance(RECOVERY_PLAYING_MS * 2)
+    expect(api().streamRecoveredAt).toBeNull()
+
+    fireMedia(video, 'play')
+    advance(RECOVERY_PLAYING_MS - 1)
+    expect(api().streamRecoveredAt).toBeNull()
+    advance(1)
+    expect(api().streamRecoveredAt).toBe(Date.now())
+    expect(api().streamRetries).toBe(0)
+  })
+
+  it('play в окне ожидания не отменяет таймер повтора и не ставит восстановление', async () => {
+    vi.useFakeTimers()
+    silenceLogs()
+    const { video, api } = await renderWithApi()
+    await startStream()
+    await failStream()
+    expect(api().streamRetries).toBe(1)
+
+    fireMedia(video, 'play')
+    expect(api().streamRecoveredAt).toBeNull()
+    expect(api().streamRetries).toBe(1)
+    expect(api().status).toBe('loading')
+
+    advance(STREAM_RETRY_DELAYS_MS[0] - 1)
+    expect(hlsMock.instances).toHaveLength(1)
+    advance(1)
+    await settle()
+    expect(hlsMock.instances).toHaveLength(2)
+    expect(api().streamRecoveredAt).toBeNull()
+  })
+
+  it('сбрасывает диагностику сбоев при смене канала и не перезапускает устаревший поток', async () => {
+    vi.useFakeTimers()
+    silenceLogs()
+    const { switchStream, video, media, api } = await renderWithApi()
+    await startStream()
+    await failStream()
+    expect(api().streamRetries).toBe(1)
+    expect(api().streamError).not.toBeNull()
+    expect(api().streamErrorAt).not.toBeNull()
+
+    // окно повтора ещё открыто — канал сменился
+    await switchStream('https://example.test/other.m3u8', 'Другой')
+    expect(api().streamError).toBeNull()
+    expect(api().streamErrorAt).toBeNull()
+    expect(api().streamRecoveredAt).toBeNull()
+    expect(api().streamRetries).toBe(0)
+    expect(hlsMock.instances).toHaveLength(2)
+    expect(latestHls().loadSource).toHaveBeenCalledWith('https://example.test/other.m3u8')
+    advance(STREAM_RETRY_DELAYS_MS[1] * 2)
+    expect(hlsMock.instances).toHaveLength(2)
+
+    // на новом канале: сбой → повтор → подтверждённое воспроизведение
+    await startStream()
+    await failStream()
+    advance(STREAM_RETRY_DELAYS_MS[0])
+    await startStream()
+    tick(video, media, 0)
+    tick(video, media, 5)
+    expect(api().streamRecoveredAt).not.toBeNull()
+
+    // новый канал — телеметрия пустая
+    await switchStream('https://example.test/third.m3u8', 'Третий')
+    expect(api().streamError).toBeNull()
+    expect(api().streamErrorAt).toBeNull()
+    expect(api().streamRecoveredAt).toBeNull()
+    expect(api().streamRetries).toBe(0)
+    // старт, другой канал, его повтор и третий канал
+    expect(hlsMock.instances).toHaveLength(4)
+    expect(latestHls().loadSource).toHaveBeenCalledWith('https://example.test/third.m3u8')
+  })
+
+  it('не снимает паузу пользователя при автоповторе', async () => {
+    vi.useFakeTimers()
+    silenceLogs()
+    const { container, media, api } = await renderWithApi()
+    await startStream()
+    expect(api().playing).toBe(true)
+    act(() => api().togglePlay())
+    expect(api().playing).toBe(false)
+
+    await failStream()
+    expect(api().status).toBe('loading')
+    advance(STREAM_RETRY_DELAYS_MS[0])
+    media.play.mockClear()
+    await startStream()
+
+    // поток перезагружен и готов, но остался на паузе
+    expect(media.play).not.toHaveBeenCalled()
+    expect(api().status).toBe('ready')
+    expect(api().playing).toBe(false)
+    expect(container.innerHTML).toContain('M8 5v14l11-7z')
+
+    // паузу снимает только сам пользователь
+    act(() => api().togglePlay())
+    expect(media.play).toHaveBeenCalledTimes(1)
+    expect(api().playing).toBe(true)
+  })
+
+  it('техническую паузу при старте Cast не считает паузой пользователя', async () => {
+    vi.useFakeTimers()
+    silenceLogs()
+    receiver.remote = { state: 'disconnected', prompt: vi.fn(() => Promise.resolve()) }
+    castMock.loadCast.mockResolvedValue({
+      getCurrentSession: vi.fn(() => null),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })
+    castMock.castChannel.mockResolvedValue({ loadMedia: vi.fn() })
+    const { media } = await renderPlayer({}, { canPlay: 'maybe' })
+    await settle()
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Транслировать на телевизор' }))
+      for (let i = 0; i < 5; i++) await Promise.resolve()
+    })
+    // локальное воспроизведение остановлено — но это не выбор пользователя
+    expect(media.pause).toHaveBeenCalledTimes(1)
+
+    await failStream()
+    advance(STREAM_RETRY_DELAYS_MS[0])
+    media.play.mockClear()
+    await startStream()
+    expect(media.play).toHaveBeenCalledTimes(1)
+  })
+
+  it('после размонтирования не перезапускает поток и не подтверждает восстановление', async () => {
+    vi.useFakeTimers()
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const first = await renderPlayer()
+    await startStream()
+    await failStream()
+    first.unmount()
+    advance(STREAM_RETRY_DELAYS_MS[0] * 4)
+    expect(hlsMock.instances).toHaveLength(1)
+
+    const second = await renderPlayer()
+    await startStream()
+    await failStream()
+    advance(STREAM_RETRY_DELAYS_MS[0])
+    await startStream() // отсчёт восстановления идёт
+    expect(vi.getTimerCount()).toBeGreaterThan(0)
+    second.unmount()
+    expect(vi.getTimerCount()).toBe(0)
+    advance(RECOVERY_PLAYING_MS * 2)
+    // 1 экземпляр до размонтирования + 2 у второго рендера (старт и один повтор)
+    expect(hlsMock.instances).toHaveLength(3)
+    expect(info).not.toHaveBeenCalled()
+    info.mockRestore()
   })
 })

@@ -8,6 +8,75 @@ export function nextRetryDelay(attempt: number): number | null {
   return STREAM_RETRY_DELAYS_MS[attempt - 1]
 }
 
+/**
+ * Подтверждение восстановления после сбоя. Само событие play — не доказательство:
+ * оно срабатывает при каждом перезапуске потока, в том числе перед новой ошибкой.
+ * Поток считается восстановившимся, когда позиция воспроизведения ушла вперёд
+ * настолько (секунды)…
+ */
+export const RECOVERY_PROGRESS_SEC = 5
+/** …либо когда он играл столько подряд (мс) без пауз, остановок и новой фатальной ошибки. */
+export const RECOVERY_PLAYING_MS = 10_000
+
+export interface RecoveryTracker {
+  /** Воспроизведение запущено или возобновилось (play/playing): стартует отсчёт «10 с подряд». */
+  playing(): void
+  /** Позиция воспроизведения изменилась (timeupdate). */
+  progress(currentTime: number): void
+  /** Воспроизведение остановилось (пауза, ожидание данных, перезагрузка потока). */
+  interrupt(): void
+  /** Новый сбой: восстановление текущего потока ждём заново. */
+  reset(): void
+}
+
+/**
+ * Отслеживает реальное воспроизведение после сбоя и вызывает onRecovered один раз,
+ * когда восстановление подтверждено. До первого reset ничего не делает.
+ */
+export function createRecoveryTracker(onRecovered: () => void): RecoveryTracker {
+  let armed = false
+  let baseTime: number | null = null
+  let timer: number | undefined
+
+  const clearTimer = () => {
+    if (timer !== undefined) {
+      window.clearTimeout(timer)
+      timer = undefined
+    }
+  }
+  const recover = () => {
+    clearTimer()
+    armed = false
+    onRecovered()
+  }
+  const startStreakTimer = () => {
+    if (timer !== undefined) return
+    timer = window.setTimeout(() => {
+      timer = undefined
+      recover()
+    }, RECOVERY_PLAYING_MS)
+  }
+
+  return {
+    playing() {
+      if (armed) startStreakTimer()
+    },
+    progress(currentTime) {
+      if (!armed) return
+      // точка отсчёта берётся один раз: остановки не обнуляют уже пройденное
+      if (baseTime === null) baseTime = currentTime
+      startStreakTimer()
+      if (currentTime - baseTime >= RECOVERY_PROGRESS_SEC) recover()
+    },
+    interrupt: clearTimer,
+    reset() {
+      clearTimer()
+      baseTime = null
+      armed = true
+    },
+  }
+}
+
 export interface HlsErrorLike {
   type?: string
   details?: string

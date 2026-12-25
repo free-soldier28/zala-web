@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState, useCallback, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type Hls from 'hls.js'
 import type { Programme } from '../../api'
 import { castChannel, loadCast, type CastContext } from '../../cast'
 import { fmtTime as fmtClock, useT } from '../../i18n'
 import { VIDEO_POSTER } from './poster'
-import { describeHlsError, nextRetryDelay, STREAM_RETRY_DELAYS_MS } from './streamRetry'
+import {
+  createRecoveryTracker,
+  describeHlsError,
+  nextRetryDelay,
+  STREAM_RETRY_DELAYS_MS,
+} from './streamRetry'
 
 /** Состояние плеера и управление им — для внешних панелей (телевизионный интерфейс). */
 export interface PlayerApi {
@@ -201,6 +206,7 @@ export function VideoPlayer({
       const v = videoRef.current
       if (v) {
         v.muted = false
+        pausedByUserRef.current = false
         void v.play().catch(() => { /* поток уже играет или загрузится */ })
       }
       applyMute(false)
@@ -231,6 +237,21 @@ export function VideoPlayer({
   const [streamRecoveredAt, setStreamRecoveredAt] = useState<number | null>(null)
   const [streamRetries, setStreamRetries] = useState(0)
   const errorRetryRef = useRef<{ src: string; attempts: number; timer?: number }>({ src: '', attempts: 0 })
+  // поставил ли пользователь поток на паузу: автоповтор после сбоя её не снимает.
+  // Технические паузы (например, при старте Cast) этот флаг не трогают
+  const pausedByUserRef = useRef(false)
+  /** Восстановление подтверждено реальным воспроизведением — диагностика сбоя очищается. */
+  const confirmRecovery = useCallback(() => {
+    const retry = errorRetryRef.current
+    if (retry.src !== playSrcRef.current || retry.attempts === 0) return
+    retry.attempts = 0
+    setStreamRecoveredAt(Date.now())
+    setStreamRetries(0)
+    setStreamError(null)
+    setStreamErrorAt(null)
+    console.info('[ZALA] stream recovered after retry')
+  }, [])
+  const recovery = useMemo(() => createRecoveryTracker(confirmRecovery), [confirmRecovery])
   // трансляция на ТВ: Google Cast (Chromecast), иначе AirPlay/Remote Playback
   const [castCtx, setCastCtx] = useState<CastContext | null>(null)
   const [canCast, setCanCast] = useState(false)
@@ -290,6 +311,12 @@ export function VideoPlayer({
         window.clearTimeout(errorRetryRef.current.timer)
       }
       errorRetryRef.current = { src: playSrc, attempts: 0 }
+      // другой поток: сбои и пауза предыдущего к нему не относятся
+      pausedByUserRef.current = false
+      setStreamError(null)
+      setStreamErrorAt(null)
+      setStreamRecoveredAt(null)
+      setStreamRetries(0)
     }
     let hls: Hls | null = null
     let cancelled = false
@@ -347,6 +374,9 @@ export function VideoPlayer({
           hls.on(HlsLib.Events.MANIFEST_PARSED, () => {
             ensureAudioTrack()
             setStatus('ready')
+            // пользователь стоял на паузе до сбоя: поток перезагружен и готов,
+            // но автоповтор не снимает паузу — дождёмся play() от пользователя
+            if (pausedByUserRef.current) return
             // звук был выключен в прошлый раз — не навязываем его снова
             if (mutedRef.current) {
               video.muted = true
@@ -373,13 +403,18 @@ export function VideoPlayer({
             const attempt = retry.attempts + 1
             const delay = nextRetryDelay(attempt)
             const summary = describeHlsError(data, playSrc)
-            const errorAt = Date.now()
             setStreamError(summary)
-            setStreamErrorAt(errorAt)
+            setStreamErrorAt(Date.now())
             setStreamRetries(attempt)
             retry.attempts = attempt
+            // поток остановлен и до конца повтора (или до экрана ошибки) не играет
+            setPlaying(false)
+            video.pause()
             if (delay !== null) {
               setStatus('loading')
+              // восстановление подтверждается только реальным воспроизведением
+              // после этого сбоя, а не событием play при перезапуске
+              recovery.reset()
               console.warn(
                 `[ZALA] stream error, retry ${attempt}/${STREAM_RETRY_DELAYS_MS.length} in ${delay}ms: ${summary}`,
               )
@@ -410,10 +445,12 @@ export function VideoPlayer({
         window.clearTimeout(errorRetryRef.current.timer)
         errorRetryRef.current.timer = undefined
       }
+      // отсчёт «10 с подряд» относится к этому экземпляру потока — начинаем заново
+      recovery.interrupt()
       hls?.destroy()
       hlsRef.current = null
     }
-  }, [playSrc, reloadToken, applyMute])
+  }, [playSrc, reloadToken, applyMute, recovery])
 
   // новая попытка авто-восстановления звука для нового канала/потока
   useEffect(() => {
@@ -424,38 +461,50 @@ export function VideoPlayer({
   useEffect(() => {
     const v = videoRef.current
     if (!v) return
+    /** Ждём ли подтверждения восстановления: после сбоя этот поток ещё не играл. */
+    const awaitingRecovery = () => {
+      const retry = errorRetryRef.current
+      return retry.src === playSrcRef.current && retry.attempts > 0
+    }
     const onPlay = () => {
       setPlaying(true)
-      const retry = errorRetryRef.current
-      if (retry.src === playSrcRef.current && retry.attempts > 0) {
-        retry.attempts = 0
-        if (retry.timer !== undefined) {
-          window.clearTimeout(retry.timer)
-          retry.timer = undefined
-        }
-        setStreamRecoveredAt(Date.now())
-        console.info('[ZALA] stream recovered after retry')
-      }
+      // play лишь начинает отсчёт: счётчик попыток он не сбрасывает
+      if (awaitingRecovery()) recovery.playing()
     }
-    const onPause = () => setPlaying(false)
-    const onTime = () => setTime(v.currentTime)
+    const onPlaying = () => {
+      if (awaitingRecovery()) recovery.playing()
+    }
+    const onPause = () => {
+      setPlaying(false)
+      recovery.interrupt()
+    }
+    // данные кончились — воспроизведение не «идёт подряд», отсчёт начнётся заново
+    const onWaiting = () => recovery.interrupt()
+    const onTime = () => {
+      setTime(v.currentTime)
+      if (awaitingRecovery()) recovery.progress(v.currentTime)
+    }
     const onMeta = () => {
       setDuration(Number.isFinite(v.duration) ? v.duration : 0)
       setLive(forceLive || !Number.isFinite(v.duration) || v.duration === 0)
     }
     v.addEventListener('play', onPlay)
+    v.addEventListener('playing', onPlaying)
     v.addEventListener('pause', onPause)
+    v.addEventListener('waiting', onWaiting)
     v.addEventListener('timeupdate', onTime)
     v.addEventListener('loadedmetadata', onMeta)
     v.addEventListener('durationchange', onMeta)
     return () => {
       v.removeEventListener('play', onPlay)
+      v.removeEventListener('playing', onPlaying)
       v.removeEventListener('pause', onPause)
+      v.removeEventListener('waiting', onWaiting)
       v.removeEventListener('timeupdate', onTime)
       v.removeEventListener('loadedmetadata', onMeta)
       v.removeEventListener('durationchange', onMeta)
     }
-  }, [])
+  }, [recovery])
 
   useEffect(() => {
     const v = videoRef.current
@@ -505,10 +554,15 @@ export function VideoPlayer({
     if (!v) return
     if (v.paused) {
       // жест пользователя — можно включить звук, если он был заблокирован
+      pausedByUserRef.current = false
       if (needUnmute) applyMute(false)
       void v.play()
     }
-    else v.pause()
+    else {
+      // пауза по желанию пользователя: автоповтор потока не будет её снимать
+      pausedByUserRef.current = true
+      v.pause()
+    }
   }, [needUnmute, applyMute])
 
   const toggleFullscreen = useCallback(() => {
@@ -636,6 +690,7 @@ export function VideoPlayer({
     setMute: applyMute,
     setVolume: applyVolume,
     unmute: () => {
+      pausedByUserRef.current = false
       void videoRef.current?.play()
       applyMute(false)
     },
@@ -678,6 +733,7 @@ export function VideoPlayer({
             onClick={(e) => {
               e.stopPropagation()
               const v = videoRef.current
+              pausedByUserRef.current = false
               if (v) void v.play()
               applyMute(false)
             }}
