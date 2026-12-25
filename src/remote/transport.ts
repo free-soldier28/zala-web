@@ -68,6 +68,11 @@ export interface DeviceStatePayload {
   muted: boolean
   volume: number
   status: 'loading' | 'ready' | 'error'
+  /** диагностика сбоев потока для логов аддона */
+  streamError: string | null
+  streamErrorAt: number | null
+  streamRecoveredAt: number | null
+  streamRetries: number
   lagSec: number
   archiveOn: boolean
   programmeTitle: string | null
@@ -93,6 +98,10 @@ export function statePayload(
     muted: api?.muted ?? false,
     volume: api?.volume ?? 0.8,
     status: api?.status ?? 'loading',
+    streamError: api?.streamError ?? null,
+    streamErrorAt: api?.streamErrorAt ?? null,
+    streamRecoveredAt: api?.streamRecoveredAt ?? null,
+    streamRetries: api?.streamRetries ?? 0,
     lagSec: Math.max(0, Math.round(api?.lagSec ?? 0)),
     archiveOn: api?.archiveOn ?? false,
     programmeTitle: api?.prog?.title ?? null,

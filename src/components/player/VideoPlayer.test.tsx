@@ -396,15 +396,23 @@ describe('VideoPlayer', () => {
     expect(screen.getByText('Демо-поток не отвечает. Попробуйте другой канал.')).toBeTruthy()
   })
 
-  it('игнорирует нефатальные ошибки hls и показывает экран ошибки на фатальной', async () => {
+  it('игнорирует нефатальные ошибки hls и перезапускает поток на фатальной', async () => {
     await renderPlayer()
     await manifestParsed()
 
     await emitHls('ERROR', { fatal: false })
     expect(screen.queryByText('Поток недоступен')).toBeNull()
+    expect(hlsMock.instances).toHaveLength(1)
 
-    await emitHls('ERROR', { fatal: true })
-    expect(screen.getByText('Поток недоступен')).toBeTruthy()
+    await emitHls('ERROR', {
+      fatal: true,
+      type: 'networkError',
+      details: 'manifestLoadError',
+      response: { code: 503 },
+    })
+    // вместо мгновенного экрана ошибки — перезапуск HLS после паузы
+    expect(screen.queryByText('Поток недоступен')).toBeNull()
+    await waitFor(() => expect(hlsMock.instances).toHaveLength(2), { timeout: 2500 })
   })
 
   it('на фатальной ошибке в архиве возвращает в прямой эфир и перезагружает поток', async () => {

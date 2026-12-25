@@ -4,6 +4,7 @@ import type { Programme } from '../../api'
 import { castChannel, loadCast, type CastContext } from '../../cast'
 import { fmtTime as fmtClock, useT } from '../../i18n'
 import { VIDEO_POSTER } from './poster'
+import { describeHlsError, nextRetryDelay, STREAM_RETRY_DELAYS_MS } from './streamRetry'
 
 /** Состояние плеера и управление им — для внешних панелей (телевизионный интерфейс). */
 export interface PlayerApi {
@@ -14,6 +15,11 @@ export interface PlayerApi {
   /** браузер заблокировал звук — нужно предложить включить */
   needUnmute: boolean
   status: 'loading' | 'ready' | 'error'
+  /** последняя фатальная ошибка потока (для телеметрии/логов; в тестовых заглушках может отсутствовать) */
+  streamError?: string | null
+  streamErrorAt?: number | null
+  streamRecoveredAt?: number | null
+  streamRetries?: number
   /** это поток без перемотки (демо), а не живой эфир */
   live: boolean
   /** отставание от края эфира, с; 0 — прямой эфир */
@@ -168,6 +174,8 @@ export function VideoPlayer({
 
   /** Фактический адрес потока: прямой эфир или точка архива. */
   const playSrc = archiveUrl(src, lagSec)
+  const playSrcRef = useRef(playSrc)
+  playSrcRef.current = playSrc
 
   const [playing, setPlaying] = useState(false)
   // звук: на компьютере стартуем с сохранённого состояния, на ТВ всегда со звуком
@@ -217,6 +225,12 @@ export function VideoPlayer({
   const [controlsVisible, setControlsVisible] = useState(true)
   const [live, setLive] = useState(forceLive)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  // диагностика потока: последняя ошибка, время и число автоповторов
+  const [streamError, setStreamError] = useState<string | null>(null)
+  const [streamErrorAt, setStreamErrorAt] = useState<number | null>(null)
+  const [streamRecoveredAt, setStreamRecoveredAt] = useState<number | null>(null)
+  const [streamRetries, setStreamRetries] = useState(0)
+  const errorRetryRef = useRef<{ src: string; attempts: number; timer?: number }>({ src: '', attempts: 0 })
   // трансляция на ТВ: Google Cast (Chromecast), иначе AirPlay/Remote Playback
   const [castCtx, setCastCtx] = useState<CastContext | null>(null)
   const [canCast, setCanCast] = useState(false)
@@ -271,6 +285,12 @@ export function VideoPlayer({
     const video = videoRef.current
     if (!video) return
     setStatus('loading')
+    if (errorRetryRef.current.src !== playSrc) {
+      if (errorRetryRef.current.timer !== undefined) {
+        window.clearTimeout(errorRetryRef.current.timer)
+      }
+      errorRetryRef.current = { src: playSrc, attempts: 0 }
+    }
     let hls: Hls | null = null
     let cancelled = false
 
@@ -342,6 +362,34 @@ export function VideoPlayer({
             if (!data.fatal) return
             // точка архива недоступна (глубина меньше, запись стёрта) — возвращаемся в эфир
             if (lagRef.current > 0) { setLagSec(0); onLiveRef.current?.(); return }
+            // сбой сети/CDN/потока: перезапускаем HLS с нарастающей паузой,
+            // экран ошибки показываем только после исчерпания попыток
+            const retry = errorRetryRef.current
+            if (retry.src !== playSrc) {
+              if (retry.timer !== undefined) window.clearTimeout(retry.timer)
+              retry.src = playSrc
+              retry.attempts = 0
+            }
+            const attempt = retry.attempts + 1
+            const delay = nextRetryDelay(attempt)
+            const summary = describeHlsError(data, playSrc)
+            const errorAt = Date.now()
+            setStreamError(summary)
+            setStreamErrorAt(errorAt)
+            setStreamRetries(attempt)
+            retry.attempts = attempt
+            if (delay !== null) {
+              setStatus('loading')
+              console.warn(
+                `[ZALA] stream error, retry ${attempt}/${STREAM_RETRY_DELAYS_MS.length} in ${delay}ms: ${summary}`,
+              )
+              retry.timer = window.setTimeout(() => {
+                retry.timer = undefined
+                if (!cancelled) setReloadToken((n) => n + 1)
+              }, delay)
+              return
+            }
+            console.error(`[ZALA] stream error, retries exhausted: ${summary}`)
             setStatus('error')
           })
         } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
@@ -358,6 +406,10 @@ export function VideoPlayer({
 
     return () => {
       cancelled = true
+      if (errorRetryRef.current.timer !== undefined) {
+        window.clearTimeout(errorRetryRef.current.timer)
+        errorRetryRef.current.timer = undefined
+      }
       hls?.destroy()
       hlsRef.current = null
     }
@@ -372,7 +424,19 @@ export function VideoPlayer({
   useEffect(() => {
     const v = videoRef.current
     if (!v) return
-    const onPlay = () => setPlaying(true)
+    const onPlay = () => {
+      setPlaying(true)
+      const retry = errorRetryRef.current
+      if (retry.src === playSrcRef.current && retry.attempts > 0) {
+        retry.attempts = 0
+        if (retry.timer !== undefined) {
+          window.clearTimeout(retry.timer)
+          retry.timer = undefined
+        }
+        setStreamRecoveredAt(Date.now())
+        console.info('[ZALA] stream recovered after retry')
+      }
+    }
     const onPause = () => setPlaying(false)
     const onTime = () => setTime(v.currentTime)
     const onMeta = () => {
@@ -556,6 +620,10 @@ export function VideoPlayer({
     volume,
     needUnmute,
     status,
+    streamError,
+    streamErrorAt,
+    streamRecoveredAt,
+    streamRetries,
     live,
     lagSec,
     archiveOn,
