@@ -21,6 +21,15 @@ export function eventsUrl(config: ControlConfig): string {
   return u.toString()
 }
 
+/** Паузы переподключения к SSE после HTTP-ошибки: нарастающие, дальше — последняя. */
+export const RECONNECT_DELAYS_MS = [2000, 5000, 10_000, 30_000, 60_000] as const
+
+/** Задержка перед переподключением (0-based номер неудачи подряд). */
+export function nextReconnectDelay(failure: number): number {
+  const last = RECONNECT_DELAYS_MS.length - 1
+  return RECONNECT_DELAYS_MS[Math.min(Math.max(0, failure), last)]
+}
+
 export function authHeaders(token: string): Record<string, string> {
   return {
     Authorization: `Bearer ${token}`,

@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import type { Channel } from '../api/types'
 import type { PlayerApi } from '../components/player/VideoPlayer'
-import { apiUrl, authHeaders, catalogPayload, eventsUrl, statePayload } from './transport'
+import {
+  apiUrl,
+  authHeaders,
+  catalogPayload,
+  eventsUrl,
+  nextReconnectDelay,
+  RECONNECT_DELAYS_MS,
+  statePayload,
+} from './transport'
 
 const channel: Channel = {
   id: 'ch1',
@@ -26,6 +34,17 @@ describe('transport — протокол клиента управления', (
     const u = new URL(eventsUrl({ url: 'https://control.example.com', token: 'a b+c' }))
     expect(u.pathname).toBe('/api/v1/zala/device/events')
     expect(u.searchParams.get('token')).toBe('a b+c')
+  })
+
+  it('даёт нарастающие паузы переподключения с потолком', () => {
+    expect(RECONNECT_DELAYS_MS[0]).toBeLessThan(RECONNECT_DELAYS_MS[1])
+    expect(nextReconnectDelay(0)).toBe(RECONNECT_DELAYS_MS[0])
+    expect(nextReconnectDelay(1)).toBe(RECONNECT_DELAYS_MS[1])
+    const last = RECONNECT_DELAYS_MS[RECONNECT_DELAYS_MS.length - 1]
+    expect(nextReconnectDelay(RECONNECT_DELAYS_MS.length - 1)).toBe(last)
+    expect(nextReconnectDelay(RECONNECT_DELAYS_MS.length + 10)).toBe(last)
+    // отрицательный номер неудачи не ломает паузу
+    expect(nextReconnectDelay(-1)).toBe(RECONNECT_DELAYS_MS[0])
   })
 
   it('каталог исключает взрослые каналы и передаёт жанр/категорию', () => {

@@ -27,6 +27,8 @@ const m = vi.hoisted(() => {
     catalogPayload: vi.fn((channels: Channel[]) => ({ channels: channels.map((c) => ({ id: c.id })) })),
     eventsUrl: vi.fn((config: { url: string; token: string }) => `${config.url}/events?token=${config.token}`),
     statePayload: vi.fn((current: Channel | undefined) => ({ current: current?.id ?? null })),
+    // те же паузы, что в настоящем transport
+    nextReconnectDelay: vi.fn((failure: number) => [2000, 5000, 10_000, 30_000, 60_000][Math.min(Math.max(0, failure), 4)]),
   }
 })
 
@@ -41,16 +43,21 @@ vi.mock('./transport', () => ({
   authHeaders: m.authHeaders,
   catalogPayload: m.catalogPayload,
   eventsUrl: m.eventsUrl,
+  nextReconnectDelay: m.nextReconnectDelay,
   statePayload: m.statePayload,
   CATALOG_PATH: '/api/v1/zala/device/catalog',
   STATE_PATH: '/api/v1/zala/device/state',
 }))
 
 class MockEventSource {
+  /** EventSource.CLOSED по спецификации */
+  static CLOSED = 2
   static instances: MockEventSource[] = []
   static throwOnConstruct = false
   url: string
   closed = false
+  /** 0 = CONNECTING: браузер сам переподключается после обрыва сети */
+  readyState = 0
   onopen: ((ev: Event) => void) | null = null
   onerror: ((ev: Event) => void) | null = null
   listeners = new Map<string, Set<(ev: any) => void>>()
@@ -437,5 +444,103 @@ describe('useRemoteControl — браузерный SSE', () => {
 
     expect(MockEventSource.instances).toHaveLength(0)
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('useRemoteControl — переподключение SSE после HTTP-ошибки', () => {
+  beforeEach(() => {
+    m.getNativeBridge.mockReturnValue(null)
+    m.loadControlConfig.mockReturnValue(config)
+    vi.stubGlobal('EventSource', MockEventSource)
+    vi.stubGlobal('fetch', fetchMock)
+  })
+
+  /** Сервер ответил HTTP-ошибкой: браузер закрывает соединение окончательно. */
+  function httpError(es: MockEventSource) {
+    es.readyState = MockEventSource.CLOSED
+    act(() => es.onerror?.(new Event('error')))
+  }
+
+  it('переподключается через 2 секунды и снова отдаёт каталог и состояние', () => {
+    renderHook(() => useRemoteControl(makeTarget()))
+    const first = MockEventSource.instances[0]
+    fetchMock.mockClear()
+
+    httpError(first)
+    expect(first.closed).toBe(true)
+    expect(first.listeners.get('hello')?.size).toBe(0)
+    expect(first.listeners.get('command')?.size).toBe(0)
+
+    act(() => { vi.advanceTimersByTime(1999) })
+    expect(MockEventSource.instances).toHaveLength(1)
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(MockEventSource.instances).toHaveLength(2)
+    const second = MockEventSource.instances[1]
+    expect(second.url).toBe('https://control.example.com/events?token=tv-token')
+    expect(second.listeners.get('command')?.size).toBe(1)
+    expect(second.closed).toBe(false)
+
+    act(() => second.onopen?.(new Event('open')))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(m.statePayload).toHaveBeenCalledTimes(1)
+  })
+
+  it('пока сервер недоступен, пауза растёт до минуты, а после успеха счётчик сбрасывается', () => {
+    renderHook(() => useRemoteControl(makeTarget()))
+    const instances = () => MockEventSource.instances.length
+
+    httpError(MockEventSource.instances[0]) // 2 с
+    act(() => { vi.advanceTimersByTime(2000) })
+    expect(instances()).toBe(2)
+
+    httpError(MockEventSource.instances[1]) // 5 с
+    act(() => { vi.advanceTimersByTime(4999) })
+    expect(instances()).toBe(2)
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(instances()).toBe(3)
+
+    httpError(MockEventSource.instances[2]) // 10 с
+    act(() => { vi.advanceTimersByTime(10_000) })
+    expect(instances()).toBe(4)
+    httpError(MockEventSource.instances[3]) // 30 с
+    act(() => { vi.advanceTimersByTime(30_000) })
+    expect(instances()).toBe(5)
+    httpError(MockEventSource.instances[4]) // 60 с — потолок
+    act(() => { vi.advanceTimersByTime(59_999) })
+    expect(instances()).toBe(5)
+    act(() => { vi.advanceTimersByTime(1) })
+    expect(instances()).toBe(6)
+
+    // соединение открылось — следующая неудача снова начинает с короткой паузы
+    act(() => MockEventSource.instances[5].onopen?.(new Event('open')))
+    httpError(MockEventSource.instances[5])
+    act(() => { vi.advanceTimersByTime(2000) })
+    expect(instances()).toBe(7)
+  })
+
+  it('после обрыва сети не мешает браузеру переподключаться самому', () => {
+    renderHook(() => useRemoteControl(makeTarget()))
+    const es = MockEventSource.instances[0]
+    expect(es.readyState).toBe(0)
+
+    act(() => es.onerror?.(new Event('error')))
+    act(() => { vi.advanceTimersByTime(120_000) })
+
+    expect(MockEventSource.instances).toHaveLength(1)
+    expect(es.closed).toBe(false)
+    expect(m.nextReconnectDelay).not.toHaveBeenCalled()
+    // онлайн-режим возвращается, когда браузер восстановил соединение
+    fetchMock.mockClear()
+    act(() => es.onopen?.(new Event('open')))
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('не переподключается после размонтирования', () => {
+    const { unmount } = renderHook(() => useRemoteControl(makeTarget()))
+    httpError(MockEventSource.instances[0])
+    unmount()
+    act(() => { vi.advanceTimersByTime(120_000) })
+    expect(MockEventSource.instances).toHaveLength(1)
+    expect(vi.getTimerCount()).toBe(0)
   })
 })

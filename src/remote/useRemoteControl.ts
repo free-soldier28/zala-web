@@ -7,6 +7,7 @@ import {
   authHeaders,
   catalogPayload,
   eventsUrl,
+  nextReconnectDelay,
   statePayload,
   CATALOG_PATH,
   STATE_PATH,
@@ -16,6 +17,9 @@ import {
 export interface RemoteControlHandle {
   report(): void
 }
+
+/** EventSource.CLOSED по спецификации: соединение закрыто окончательно, браузер сам не переподключится. */
+const EVENT_SOURCE_CLOSED = 2
 
 /**
  * Подключение ТВ-плеера к управлению:
@@ -106,6 +110,8 @@ export function useRemoteControl(target: RemoteTarget): RemoteControlHandle {
     let closed = false
     let source: EventSource | null = null
     let stateTimer: number | undefined
+    let reconnectTimer: number | undefined
+    let failures = 0
 
     const post = (path: string, body: unknown) => {
       if (closed) return
@@ -147,11 +153,26 @@ export function useRemoteControl(target: RemoteTarget): RemoteControlHandle {
       window.setTimeout(reportState, 150)
     }
 
-    try {
-      source = new EventSource(eventsUrl(config))
+    const dropSource = () => {
+      if (!source) return
+      source.removeEventListener('hello', onHello)
+      source.removeEventListener('command', onCommand)
+      source.close()
+      source = null
+    }
+
+    /** Открыть соединение; false — EventSource не удалось создать. */
+    const connect = (): boolean => {
+      if (closed) return false
+      try {
+        source = new EventSource(eventsUrl(config))
+      } catch {
+        return false
+      }
       source.addEventListener('hello', onHello)
       source.addEventListener('command', onCommand)
       source.onopen = () => {
+        failures = 0
         // на случай, если hello не дошёл — сообщим состояние и каталог
         onlineRef.current = true
         reportCatalog()
@@ -159,10 +180,24 @@ export function useRemoteControl(target: RemoteTarget): RemoteControlHandle {
       }
       source.onerror = () => {
         onlineRef.current = false
+        // После HTTP-ошибки (не 200 — перезапуск или обновление аддона, протухший
+        // адрес) браузер закрывает соединение навсегда и сам не переподключается:
+        // восстанавливаем сами с нарастающей паузой. Обрыв сети браузер
+        // исправляет сам (readyState CONNECTING) — в это время не мешаем
+        if (source?.readyState === EVENT_SOURCE_CLOSED) reconnect()
       }
-    } catch {
-      return
+      return true
     }
+
+    const reconnect = () => {
+      const delay = nextReconnectDelay(failures)
+      failures += 1
+      dropSource()
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer)
+      reconnectTimer = window.setTimeout(connect, delay)
+    }
+
+    if (!connect()) return
 
     stateTimer = window.setInterval(reportState, 10_000)
 
@@ -172,11 +207,8 @@ export function useRemoteControl(target: RemoteTarget): RemoteControlHandle {
       reportRef.current = () => {}
       catalogRef.current = () => {}
       if (stateTimer !== undefined) window.clearInterval(stateTimer)
-      if (source) {
-        source.removeEventListener('hello', onHello)
-        source.removeEventListener('command', onCommand)
-        source.close()
-      }
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer)
+      dropSource()
     }
   }, [])
 
