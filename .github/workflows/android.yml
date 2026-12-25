@@ -24,6 +24,11 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      # Логика обёртки без android-зависимостей (подпакет core) проверяется
+      # на чистом JDK, без JUnit — тесты идут раньше сборки APK
+      - name: Run wrapper JDK tests
+        run: bash android/test.sh
+
       - name: Install platform and build-tools
         # Android SDK уже предустановлен на ubuntu-latest (ANDROID_HOME);
         # android-actions/setup-android@v3 падает на пакете 'tools', поэтому зовём sdkmanager напрямую

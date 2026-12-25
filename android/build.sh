@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Сборка APK-обёртки zala-web для Android TV без Gradle:
-# aapt2 (манифест+ресурсы) -> javac -> d8 -> zipalign -> apksigner.
+# JDK-тесты (test.sh) -> aapt2 (манифест+ресурсы) -> javac -> d8 -> zipalign -> apksigner.
 #
 # Локально:   bash android/build.sh /opt/android-sdk
 # В CI:       KEYSTORE=... KS_PASS=... KS_ALIAS=... VERSION_CODE=... VERSION_NAME=... bash android/build.sh
@@ -14,6 +14,9 @@ PLATFORM="$SDK/platforms/android-34/android.jar"
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 OUT="$ROOT/build"
 APK="$OUT/zala-web-tv.apk"
+
+# 0. JDK-тесты логики обёртки (подпакет core без android-зависимостей) — до сборки
+bash "$ROOT/test.sh"
 
 rm -rf "$OUT"
 mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
