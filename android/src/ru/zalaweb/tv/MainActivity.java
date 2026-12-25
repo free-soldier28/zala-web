@@ -100,7 +100,33 @@ public class MainActivity extends Activity {
         setContentView(web);
         if (savedInstanceState == null) {
             web.loadUrl(startUrl());
+        } else if (web.restoreState(savedInstanceState) == null) {
+            // состояние не сохранилось — открываем заново
+            web.loadUrl(startUrl());
         }
+    }
+
+    /**
+     * Пересоздание Activity (смена языка или плотности, «Don't keep activities»):
+     * сохраняем историю WebView, иначе после пересоздания открывается пустая страница.
+     */
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (web != null) web.saveState(outState);
+    }
+
+    /**
+     * launchMode="singleTask": повторный запуск уже открытого приложения приходит
+     * сюда. Новый intent заменяет старый; если в нём задан адрес — открываем его,
+     * обычный запуск из лаунчера страницу не перезагружает.
+     */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String url = intentUrl(intent);
+        if (url != null && web != null) web.loadUrl(url);
     }
 
     @Override
@@ -201,12 +227,16 @@ public class MainActivity extends Activity {
     }
 
     private String startUrl() {
-        Intent intent = getIntent();
-        if (intent != null && intent.hasExtra("url")) {
-            String url = intent.getStringExtra("url");
-            if (url != null && !url.isEmpty()) return url;
-        }
-        return DEFAULT_URL;
+        String url = intentUrl(getIntent());
+        return url != null ? url : DEFAULT_URL;
+    }
+
+    /** Адрес из extra «url», если он задан (иначе null). */
+    private static String intentUrl(Intent intent) {
+        if (intent == null || !intent.hasExtra("url")) return null;
+        String url = intent.getStringExtra("url");
+        if (url == null || url.isEmpty()) return null;
+        return url;
     }
 
     private void hideSystemUi() {
